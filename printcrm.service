@@ -1,0 +1,32 @@
+[Unit]
+Description=PrintCRM
+After=network.target
+
+[Service]
+Type=simple
+User=printcrm
+Group=printcrm
+WorkingDirectory=/opt/printcrm/current
+Environment=PRINTCRM_DATA=/var/lib/printcrm
+Environment=PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=/etc/printcrm.env
+ExecStart=/opt/printcrm/current/venv/bin/python -m gunicorn --no-control-socket --bind 127.0.0.1:8787 --workers 1 --threads 4 --timeout 300 --graceful-timeout 60 --umask 0077 "printcrm:create_app()"
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=75
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/printcrm
+
+[Install]
+WantedBy=multi-user.target

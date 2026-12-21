@@ -1,0 +1,353 @@
+import {
+  $,
+  $$,
+  api,
+  area,
+  badge,
+  bindForm,
+  btn,
+  can,
+  check,
+  date,
+  dialog,
+  esc,
+  footer,
+  icon,
+  input,
+  modal,
+  num,
+  on,
+  option,
+  run,
+  siteOf,
+  size,
+  small,
+  state,
+  toast,
+  today,
+} from './ui.js'
+import { planSvg, editPlan } from './plan.js'
+
+const description = (value = '', limit = 8000) =>
+  `<label>Описание<textarea name="description" rows="3" maxlength="${limit}" placeholder="Дополнительные сведения">${esc(value)}</textarea></label>`
+const siteInputs = (s = {}) =>
+  input(
+    'Название объекта',
+    'siteName',
+    s.name,
+    'required maxlength="160" placeholder="Например, школа № 57"',
+  ) + input('Адрес или координаты', 'address', s.address, 'maxlength="350" placeholder="Город, улица, дом"')
+export function siteForm(s, refresh) {
+  dialog(
+    s.id ? 'Изменить объект' : 'Новый объект',
+    `<form><section class="pad stack">${siteInputs(s)}${description(s.description, 4000)}</section>
+    ${footer('Сохранить', s.id && can('delete') ? btn('delSite', 'delete', 'Удалить', 'danger') : '')}</form>`,
+  )
+  bindForm(async (d) => {
+    await api('sites' + (s.id ? '/' + s.id : ''), s.id ? 'PUT' : 'POST', {
+      ...d,
+      name: d.siteName,
+      version: s.version,
+    })
+    modal.close()
+    await refresh()
+    toast('Объект сохранён')
+  })
+  on('#delSite', async () => {
+    if (!confirm('Удалить объект «' + s.name + '»?')) return
+    await api('sites/' + s.id, 'DELETE', { version: s.version })
+    modal.close()
+    await refresh()
+  })
+}
+const dimensions = (j) => `${num(j.width_mm)} × ${num(j.height_mm)} мм`
+function attachment(f) {
+  return `<div class="file">
+    ${f.mime ? `<a href="/api/files/${f.id}?preview=1" target="_blank" rel="noopener"><img src="/api/files/${f.id}?preview=1" alt="Открыть изображение"></a>` : icon('attach', 23)}
+    <a class="grow" href="/api/files/${f.id}"><b>${esc(f.name)}</b><small>${size(f.size)} · ${f.cloud ? 'MinIO' : 'Сервер'}</small></a>
+    <a class="square" title="Скачать" aria-label="Скачать" href="/api/files/${f.id}">${icon('download')}</a>
+    ${can('delete') ? small('delFile' + f.id, 'delete', 'Удалить файл') : ''}</div>`
+}
+const dropzone = () => `<label class="drop" id="drop">${icon('upload', 25)}
+  <b>Выбрать или перетащить файлы</b><small>Можно вставить скриншот из буфера · до ${size(state.me.file_limit)} на файл</small>
+  <input id="picker" type="file" multiple></label><div id="queue"></div>`
+
+function upload(jid, file) {
+  return new Promise((resolve, reject) => {
+    const ajax = new XMLHttpRequest()
+    ajax.open('PUT', `/api/jobs/${jid}/files?name=${encodeURIComponent(file.name)}`)
+    ajax.setRequestHeader('X-PrintCRM', '1')
+    ajax.upload.onprogress = (e) => {
+      if (e.lengthComputable) $('#uploading progress').value = (e.loaded / e.total) * 100
+    }
+    ajax.responseType = 'json'
+    ajax.onload = () =>
+      ajax.status >= 200 && ajax.status < 300
+        ? resolve()
+        : reject(
+            Error(
+              ajax.response?.error ||
+                (ajax.status === 413 ? 'Слишком большой файл для сервера' : 'Не удалось сохранить файл'),
+            ),
+          )
+    ajax.onerror = () => reject(Error('Связь с сервером прервалась'))
+    ajax.send(file)
+  })
+}
+function fileQueue() {
+  const files = []
+  if (!$('#drop')) return files
+  function redraw() {
+    $('#queue').innerHTML = files
+      .map(
+        (f, i) =>
+          `<div class="file">${icon('attach')}<span class="grow">${esc(f.name)}<small>${size(f.size)}</small></span>${small('remove' + i, 'close', 'Убрать')}</div>`,
+      )
+      .join('')
+    files.forEach((f, i) =>
+      on('#remove' + i, () => {
+        files.splice(i, 1)
+        redraw()
+      }),
+    )
+    if ($('#send')) $('#send').disabled = !files.length
+  }
+  function add(incoming) {
+    for (const f of incoming) {
+      if (f.size > state.me.file_limit || !f.size) toast('Проверьте размер файла ' + f.name, true)
+      else files.push(f)
+    }
+    redraw()
+  }
+  $('#picker').onchange = (e) => {
+    add(e.target.files)
+    e.target.value = ''
+  }
+  $('#drop').ondragover = (e) => {
+    e.preventDefault()
+    $('#drop').classList.add('over')
+  }
+  $('#drop').ondragleave = () => $('#drop').classList.remove('over')
+  $('#drop').ondrop = (e) => {
+    e.preventDefault()
+    $('#drop').classList.remove('over')
+    add(e.dataTransfer.files)
+  }
+  modal.onpaste = (e) => {
+    if (e.clipboardData.files.length) {
+      e.preventDefault()
+      add(e.clipboardData.files)
+    }
+  }
+  redraw()
+  return files
+}
+async function send(jid, files, refresh) {
+  if (!files.length) return
+  const pending = [...files]
+  modal.oncancel = (e) => e.preventDefault()
+  modal.onpaste = null
+  modal.innerHTML =
+    '<section id="uploading" class="pad stack"><h2>Загрузка вложений</h2><p></p><progress max="100"></progress><small>Оставьте окно открытым до завершения загрузки.</small></section>'
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i]
+    $('#uploading p').textContent = `${i + 1} / ${files.length} · ${f.name}`
+    $('#uploading progress').value = 0
+    try {
+      await upload(jid, f)
+      pending.shift()
+    } catch (err) {
+      dialog(
+        'Рисунок сохранён',
+        `<section class="pad stack"><p class="red">${esc(err.message)}</p>
+      <p>Осталось загрузить файлов: ${pending.length}. Первый в очереди — ${esc(f.name)}.</p>
+      ${btn('retry', 'upload', 'Повторить загрузку', 'primary')}${btn('skip', '', 'Открыть карточку')}</section>`,
+      )
+      on('#retry', async () => {
+        if ((await send(jid, pending, refresh)) !== false) {
+          await refresh()
+          await detail(jid, refresh)
+        }
+      })
+      on('#skip', async () => {
+        await refresh()
+        await detail(jid, refresh)
+      })
+      await refresh()
+      return false
+    }
+  }
+  modal.oncancel = null
+}
+function address(s) {
+  if (!s.address) return ''
+  return `<a target="_blank" rel="noopener noreferrer" href="https://yandex.ru/maps/?text=${encodeURIComponent(s.address)}">${esc(s.address)}</a>`
+}
+export async function detail(id, refresh) {
+  const j = await api('jobs/' + id),
+    s = siteOf(j)
+  const cover = j.files.find((f) => f.mime)
+  const datum = (label, text) => `<div><small>${label}</small><b>${text}</b></div>`
+  dialog(
+    j.title,
+    `<div class="pad stack">
+    <div class="line">${badge(j)}<span class="sub">Рисунок № ${id}</span></div>
+    ${cover ? `<a class="coverImage" href="/api/files/${cover.id}?preview=1" target="_blank" rel="noopener"><img src="/api/files/${cover.id}?preview=1" alt="${esc(cover.name)}"></a>` : ''}
+    <section class="facts soft">${datum('Размер макета', dimensions(j))}${datum('Площадь' + (j.manual ? ' · вручную' : ''), area(j.area))}
+    ${datum('Дата в плане', date(j.planned))}${datum('Дата печати', date(j.printed))}</section>
+    <section class="place">${icon('pin', 22)}<div><h3>${esc(s.name)}</h3>${address(s)}<p>${esc(j.location)}</p></div></section>
+    ${j.description ? `<p class="notes">${esc(j.description)}</p>` : ''}
+    ${j.plan.length ? `<section><h3>Схема помещения</h3><button class="planPreview" id="viewPlan">${planSvg(j.plan)}</button></section>` : ''}
+    <section><h3>Вложения · ${j.files.length}</h3>${j.files.map(attachment).join('')}</section>
+    ${can('upload') ? dropzone() + btn('send', 'upload', 'Загрузить выбранные файлы') : ''}
+    </div><footer>${can('delete') ? small('delJob', 'delete', 'Удалить рисунок') : ''}<span class="spacer"></span>
+    ${can('edit') ? btn('editJob', 'edit', 'Изменить') + (!j.printed ? btn('finish', 'check', 'Напечатано', 'primary') : '') : btn('cancel', '', 'Закрыть')}</footer>`,
+    true,
+  )
+  const queue = fileQueue()
+  on('#cancel', () => modal.close())
+  on('#viewPlan', () => {
+    const ed = $('#editor')
+    ed.innerHTML = `<header><h2>${esc(j.title)}</h2>${small('hidePlan', 'close', 'Закрыть')}</header><div class="planArea">${planSvg(j.plan, 'editorDots')}</div>`
+    ed.showModal()
+    on('#hidePlan', () => ed.close())
+  })
+  on('#send', async () => {
+    if ((await send(id, queue, refresh)) === false) return
+    await refresh()
+    await detail(id, refresh)
+    toast('Файлы загружены')
+  })
+  for (const f of j.files)
+    on('#delFile' + f.id, async () => {
+      if (!confirm('Удалить файл «' + f.name + '»?')) return
+      await api('files/' + f.id, 'DELETE')
+      await refresh()
+      await detail(id, refresh)
+    })
+  on('#editJob', () => jobForm(j, refresh))
+  on('#finish', () => {
+    dialog(
+      'Подтвердить печать',
+      `<form><div class="pad stack"><h3>${esc(j.title)}</h3>${input('Фактическая дата', 'printed', today(), 'type="date" required')}</div>${footer('Напечатано')}</form>`,
+    )
+    bindForm(async (data) => {
+      await api('jobs/' + id, 'PUT', {
+        ...j,
+        manual: !!j.manual,
+        planned: j.planned || '',
+        printed: data.printed,
+      })
+      modal.close()
+      await refresh()
+      toast('Печать отмечена')
+    })
+  })
+  on('#delJob', async () => {
+    if (!confirm('Удалить рисунок «' + j.title + '» со всеми вложениями? Это действие необратимо.')) return
+    await api('jobs/' + id, 'DELETE', { version: j.version })
+    modal.close()
+    await refresh()
+    toast('Рисунок удалён')
+  })
+}
+
+export function jobForm(j, refresh) {
+  let plan = j.plan || [],
+    factor = j.id ? 1 : 10
+  const site =
+    j.site_id ||
+    state.site ||
+    (state.sites.length === 1 ? state.sites[0].id : state.sites.length ? '' : 'new')
+  const dim = 'type="number" step="any" min="0.001" required inputmode="decimal"'
+  dialog(
+    j.id ? 'Изменить рисунок' : 'Новый рисунок',
+    `<form id="jobForm"><div class="pad stack">
+    ${input('Название рисунка', 'title', j.title, 'required maxlength="160" placeholder="Например, Театральные маски" autofocus')}
+    <label>Объект<select name="site_id" required>${state.sites.length > 1 ? option('', 'Выберите объект', site) : ''}${state.sites.map((s) => option(s.id, s.name + (s.address ? ' · ' + s.address : ''), site)).join('')}${option('new', '＋ Новый объект', site)}</select></label>
+    <fieldset id="newSite" class="soft stack">${siteInputs()}</fieldset>
+    ${input('Расположение на объекте', 'location', j.location, 'maxlength="350" placeholder="Этаж, помещение, стена"')}
+    <div class="pair"><label>Статус<select name="status">${option('planned', 'В плане', j.printed ? '' : 'planned')}${option('printed', 'Напечатано', j.printed ? 'printed' : '')}</select></label>
+    ${input('Дата в плане', 'planned', j.id ? j.planned : today(), 'type="date"')}</div>
+    ${input('Дата печати', 'printed', j.printed || today(), 'type="date" required')}
+    <div class="dimensions">${input('Ширина', 'width', j.width_mm, dim + ' placeholder="150"')}<span>×</span>${input('Высота', 'height', j.height_mm, dim + ' placeholder="100"')}
+    <label>Ед.<select name="unit">${[
+      [1, 'мм'],
+      [10, 'см'],
+      [1000, 'м'],
+    ]
+      .map(([n, t]) => option(n, t, factor))
+      .join('')}</select></label></div>
+    <div class="areaBox soft">${input('Площадь, м²', 'area', j.area, dim.replace('0.001', '0.000001'))}${check('manual', 'Указать вручную', j.manual)}</div>
+    ${description(j.description)}
+    <section id="scheme"></section>
+    ${can('upload') ? dropzone() : ''}
+    </div>${footer(j.id ? 'Сохранить' : 'Добавить рисунок')}</form>`,
+    true,
+  )
+  const queue = fileQueue()
+  const f = $('#jobForm').elements
+  function dateInputs() {
+    const done = f.status.value === 'printed'
+    f.printed.closest('label').hidden = f.printed.disabled = !done
+    f.planned.required = !done
+  }
+  f.status.onchange = dateInputs
+  dateInputs()
+  function setSite() {
+    $('#newSite').hidden = $('#newSite').disabled = f.site_id.value !== 'new'
+  }
+  f.site_id.onchange = setSite
+  setSite()
+  function calc() {
+    f.area.readOnly = !f.manual.checked
+    if (f.area.readOnly) {
+      const mm = (v) => Math.round(Number(v) * factor)
+      f.area.value = f.width.value && f.height.value ? (mm(f.width.value) * mm(f.height.value)) / 1e6 : ''
+    }
+  }
+  f.unit.onchange = () => {
+    for (const el of [f.width, f.height])
+      if (el.value) el.value = +((el.value * factor) / f.unit.value).toFixed(6)
+    factor = Number(f.unit.value)
+    calc()
+  }
+  f.width.oninput = f.height.oninput = f.manual.onchange = calc
+  calc()
+  function scheme() {
+    $('#scheme').innerHTML =
+      `<div class="line"><h3>Схема помещения</h3>${btn('draw', 'plan', plan.length ? 'Изменить' : 'Нарисовать')}</div>${plan.length ? planSvg(plan) : ''}`
+    on('#draw', () =>
+      editPlan(plan, +f.site_id.value, j.id, (p) => {
+        plan = p
+        scheme()
+      }),
+    )
+  }
+  scheme()
+  bindForm(async (d) => {
+    const mm = (v) => Math.round(Number(v) * factor)
+    const data = {
+      title: d.title,
+      location: d.location,
+      description: d.description,
+      version: j.version,
+      width_mm: mm(d.width),
+      height_mm: mm(d.height),
+      area: Number(d.area),
+      manual: !!d.manual,
+      planned: d.planned || '',
+      printed: d.printed || '',
+      plan,
+    }
+    if (d.site_id === 'new') data.new_site = { name: d.siteName, address: d.address }
+    else data.site_id = Number(d.site_id)
+    const result = await api('jobs' + (j.id ? '/' + j.id : ''), j.id ? 'PUT' : 'POST', data)
+    if ((await send(result.id, queue, refresh)) === false) return
+    modal.close()
+    await refresh()
+    await detail(result.id, refresh)
+    toast('Рисунок сохранён')
+  })
+}
+export { dimensions, address }

@@ -1,0 +1,182 @@
+"""Sites, wall prints, and a constrained vector format for room plans."""
+
+import json
+import math
+import time
+from datetime import date
+
+from flask import Blueprint, abort, g
+
+from .auth import require
+from .db import body, boolean, check_version, db, existing, field, rows, transaction
+from .files import attachments, collect, discard
+
+api = Blueprint("work", __name__, url_prefix="/api")
+
+
+def validate_plan(plan):
+    if not isinstance(plan, list) or len(plan) > 400:
+        abort(400, "На схеме допускается до 400 элементов")
+    result = []
+    counts = {"room": 2, "wall": 2, "pin": 1, "label": 1, "pen": None}
+    pins = total = 0
+    for shape in plan:
+        if not isinstance(shape, dict):
+            abort(400, "Некорректная схема")
+        kind = field(shape, "kind", 10)
+        points = shape.get("p")
+        if kind not in counts or not isinstance(points, list) or not points:
+            abort(400, "Неизвестный элемент схемы")
+        if counts[kind] and len(points) != counts[kind]:
+            abort(400, "Некорректная фигура")
+        pins += kind == "pin"
+        total += len(points)
+        if pins > 1 or total > 16000:
+            abort(400, "Слишком сложная схема либо несколько меток")
+        for pt in points:
+            if (
+                not isinstance(pt, list)
+                or len(pt) != 2
+                or not all(type(n) is int and 0 <= n <= bound for n, bound in zip(pt, (800, 480)))
+            ):
+                abort(400, "Некорректные координаты")
+        item = {"kind": kind, "p": points}
+        if kind == "label":
+            item["text"] = field(shape, "text", 60, True)
+        result.append(item)
+    return json.dumps(result, ensure_ascii=False, separators=(",", ":"))
+
+
+def day(data, key):
+    value = field(data, key, 10)
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError:
+        abort(400, "Проверьте дату")
+
+
+@api.get("/board")
+def board():
+    sites = rows("SELECT * FROM sites ORDER BY name")
+    jobs = rows("""SELECT j.id, j.title, j.description, j.location, j.site_id, j.planned, j.printed,
+                 j.width_mm, j.height_mm, j.area, j.manual, j.version, j.plan!='[]' AS has_plan,
+                 (SELECT count(*) FROM files WHERE job_id=j.id) AS file_count,
+                 (SELECT min(id) FROM files WHERE job_id=j.id AND mime IS NOT NULL) AS preview
+                 FROM jobs j ORDER BY j.printed IS NOT NULL,
+                 CASE WHEN j.printed IS NULL THEN j.planned END, j.printed DESC, j.id DESC""")
+    return {"sites": sites, "jobs": jobs}
+
+
+def site_fields(data):
+    if not isinstance(data, dict):
+        abort(400, "Укажите объект")
+    return (field(data, "name", 160, True), field(data, "address", 350), field(data, "description", 4000))
+
+
+def insert_site(data):
+    return (
+        db()
+        .execute("INSERT INTO sites(name,address,description) VALUES(?,?,?)", site_fields(data))
+        .lastrowid
+    )
+
+
+@api.post("/sites")
+@api.put("/sites/<int:sid>")
+def save_site(sid=None):
+    require("edit")
+    data = body()
+    with transaction() as conn:
+        if sid:
+            check_version(existing("sites", sid), data)
+            conn.execute(
+                "UPDATE sites SET name=?,address=?,description=?,version=version+1 WHERE id=?",
+                (*site_fields(data), sid),
+            )
+        else:
+            sid = insert_site(data)
+    return {"id": sid}
+
+
+@api.delete("/sites/<int:sid>")
+def remove_site(sid):
+    require("delete")
+    with transaction() as conn:
+        check_version(existing("sites", sid), body())
+        if conn.execute("SELECT id FROM jobs WHERE site_id=?", (sid,)).fetchone():
+            abort(409, "Сначала перенесите или удалите рисунки объекта")
+        conn.execute("DELETE FROM sites WHERE id=?", (sid,))
+    return {"ok": True}
+
+
+@api.get("/jobs/<int:jid>")
+def detail(jid):
+    job = dict(existing("jobs", jid))
+    job["plan"] = json.loads(job["plan"])
+    job["files"] = attachments(jid)
+    return job
+
+
+@api.post("/jobs")
+@api.put("/jobs/<int:jid>")
+def save_job(jid=None):
+    require("edit")
+    data = body()
+    planned, printed = day(data, "planned"), day(data, "printed")
+    if not (planned or printed):
+        abort(400, "Укажите дату в плане или дату печати")
+    w, h = data.get("width_mm"), data.get("height_mm")
+    if not all(type(n) is int and 0 < n <= 1_000_000 for n in (w, h)):
+        abort(400, "Размеры должны быть от 1 мм до 1000 м, с точностью до миллиметра")
+    manual = boolean(data, "manual")
+    area = data.get("area") if manual else w * h / 1_000_000
+    if type(area) not in (int, float) or not 0.000001 <= area <= 1_000_000 or not math.isfinite(area):
+        abort(400, "Укажите положительную площадь до 1 000 000 м²")
+    values = (
+        field(data, "title", 160, True),
+        field(data, "description", 8000),
+        field(data, "location", 350),
+        planned,
+        printed,
+        w,
+        h,
+        round(area, 6),
+        manual,
+        validate_plan(data.get("plan", [])),
+        int(time.time()),
+    )
+    with transaction() as conn:
+        if jid:
+            check_version(existing("jobs", jid), data)
+        if "new_site" in data:
+            sid = insert_site(data["new_site"])
+        else:
+            sid = existing("sites", data.get("site_id"))["id"]
+        if jid:
+            conn.execute(
+                """UPDATE jobs SET title=?,description=?,location=?,planned=?,printed=?,
+                         width_mm=?,height_mm=?,area=?,manual=?,plan=?,updated=?,site_id=?,
+                         version=version+1 WHERE id=?""",
+                (*values, sid, jid),
+            )
+        else:
+            jid = conn.execute(
+                """INSERT INTO jobs(title,description,location,planned,printed,width_mm,
+                               height_mm,area,manual,plan,updated,site_id,author)
+                               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (*values, sid, g.user["id"]),
+            ).lastrowid
+    return {"id": jid}
+
+
+@api.delete("/jobs/<int:jid>")
+def remove_job(jid):
+    require("delete")
+    with transaction() as conn:
+        check_version(existing("jobs", jid), body())
+        discard("job_id", jid)
+        conn.execute("DELETE FROM jobs WHERE id=?", (jid,))
+    collect()
+    return {"ok": True}
