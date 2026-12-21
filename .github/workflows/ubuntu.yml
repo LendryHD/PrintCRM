@@ -43,7 +43,7 @@ jobs:
           echo "::add-mask::$TEST_S3_SECRET"
           docker run -d --rm --name minio-test -p 127.0.0.1:9000:9000 \
             -e MINIO_ROOT_USER="$TEST_S3_ACCESS" -e MINIO_ROOT_PASSWORD="$TEST_S3_SECRET" \
-            quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z server /data
+            docker.io/minio/minio:RELEASE.2025-09-07T16-13-09Z-cpuv1 server /data
           trap 'docker stop minio-test' EXIT
           curl --retry 20 --retry-delay 1 --retry-all-errors -fsS "$TEST_S3_URL/minio/health/ready"
           python=/opt/printcrm/current/venv/bin/python
