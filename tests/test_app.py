@@ -24,7 +24,7 @@ JOB = {
 }
 
 
-class PrintCRM(unittest.TestCase):
+class AppCase(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -54,6 +54,8 @@ class PrintCRM(unittest.TestCase):
         self.assertEqual(r.status_code, status, r.get_data(as_text=True))
         return r.json
 
+
+class PrintCRM(AppCase):
     def test_sizes_dates_site_and_conflict(self):
         job = self.job()
         self.assertAlmostEqual(job["area"], 2.05326)

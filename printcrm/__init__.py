@@ -4,8 +4,8 @@ from pathlib import Path
 from flask import Flask, abort, jsonify, request
 from werkzeug.exceptions import HTTPException
 
-from . import auth, files, work
-from .db import close_db, one
+from . import auth, export, files, posts, projects, sharing, work
+from .db import close_db, db, one
 
 
 def create_app(config=None):
@@ -25,6 +25,8 @@ def create_app(config=None):
     app.register_blueprint(auth.api)
     app.register_blueprint(files.api)
     app.register_blueprint(work.api)
+    for module in (projects, posts, sharing, export):
+        app.register_blueprint(module.api)
 
     @app.get("/")
     def index():
@@ -37,6 +39,14 @@ def create_app(config=None):
 
     @app.before_request
     def guard():
+        if request.method in ("GET", "HEAD") and request.blueprint in (
+            "projects",
+            "posts",
+            "work",
+            "sharing",
+            "files",
+        ):
+            db().execute("BEGIN")
         if request.path.startswith("/api/"):
             # This custom header is mandatory even on login. No cross-origin CORS grants.
             if request.method not in ("GET", "HEAD", "OPTIONS") and (
@@ -58,10 +68,12 @@ def create_app(config=None):
                 "Cross-Origin-Resource-Policy": "same-origin",
             }
         )
+        if request.blueprint == "sharing":
+            response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
         response.headers.setdefault(
             "Content-Security-Policy",
             "default-src 'self'; img-src 'self' data: blob:; "
-            "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+            "media-src 'self' blob:; frame-src https://www.youtube-nocookie.com https://rutube.ru; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
         )
         return response
 
@@ -72,6 +84,9 @@ def create_app(config=None):
             msg = "Превышен допустимый размер данных"
         elif error.code >= 500 and error.code != 502:
             msg = "Ошибка сервера. Проверьте журнал PrintCRM."
-        return jsonify(error=msg), error.code
+        response = jsonify(error=msg)
+        if error.code == 416 and error.length is not None:
+            response.headers["Content-Range"] = f"bytes */{error.length}"
+        return response, error.code
 
     return app

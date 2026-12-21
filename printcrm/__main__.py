@@ -4,7 +4,7 @@ import os
 from . import create_app
 from .auth import admin_password
 from .db import initialize
-from .files import collect
+from .files import cleanup_drafts, collect
 
 
 def main():
@@ -15,6 +15,7 @@ def main():
     app = create_app()
     with app.app_context():
         if args.command == "cleanup":
+            cleanup_drafts()
             collect()
         elif args.command in ("init", "reset-admin"):
             initialize()

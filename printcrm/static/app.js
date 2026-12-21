@@ -8,6 +8,11 @@ import {
   brand,
   btn,
   can,
+  canHere,
+  below,
+  projectPath,
+  projectBy,
+  fileUrl,
   date,
   esc,
   icon,
@@ -25,11 +30,16 @@ import {
   today,
 } from './ui.js'
 import { gate, login, logout, profile, storage, users } from './accounts.js'
+import { projectPage, projectSharing } from './projects.js'
+import { postsPage, publicPost } from './posts.js'
 import { address, detail, dimensions, jobForm, siteForm } from './jobs.js'
 
 const pages = {
   jobs: ['jobs', 'Рисунки'],
   sites: ['sites', 'Объекты'],
+  projects: ['folder', 'Проекты'],
+  notes: ['note', 'Заметки'],
+  manuals: ['book', 'Мануалы'],
   users: ['users', 'Пользователи'],
   storage: ['cloud', 'Хранилище'],
 }
@@ -38,7 +48,7 @@ function shell() {
   const nav = (k) => `<button data-page="${k}">${icon(pages[k][0], 20)}${pages[k][1]}</button>`
   app.innerHTML = `<div class="top">${small('menu', 'menu', 'Открыть меню')}${brand}${small('account', 'user', 'Профиль')}</div>
     <div id="shade"></div>
-    <aside>${brand}<nav><div class="group">Рабочее пространство</div>${nav('jobs')}${nav('sites')}
+    <aside>${brand}<nav><div class="group">Рабочее пространство</div>${nav('jobs')}${nav('sites')}${nav('projects')}<div class="group">Публикации</div>${nav('notes')}${nav('manuals')}
     ${can('admin') ? `<div class="group">Управление</div>${nav('users')}${nav('storage')}` : ''}</nav>
     <div class="account"><button id="profile"><span class="avatar">${esc(m.name[0].toUpperCase())}</span>
     <span class="grow"><b>${esc(m.name)}</b><small>${roles[m.role]}</small></span></button>${small('logout', 'exit', 'Выйти')}</div></aside>
@@ -51,7 +61,8 @@ function shell() {
   $$('[data-page]').forEach(
     (b) =>
       (b.onclick = run(async () => {
-        if (b.dataset.page === 'jobs') clearFilters()
+        if (['jobs', 'projects', 'sites'].includes(b.dataset.page)) clearFilters()
+        if (b.dataset.page === 'projects') state.project = ''
         await navigate(b.dataset.page)
       })),
   )
@@ -63,25 +74,78 @@ async function navigate(page) {
   $$('[data-page]').forEach((b) => b.classList.toggle('active', b.dataset.page === page))
   document.title = pages[page][1] + ' · PrintCRM'
   $('#main').innerHTML = '<div class="loading">Загрузка…</div>'
+  if (page === 'notes' || page === 'manuals') return postsPage()
   if (page === 'users') return users()
   if (page === 'storage') return storage()
   await refresh()
 }
 async function refresh() {
-  Object.assign(state, await api('board'))
+  const [board, access] = await Promise.all([api('board'), api('projects')])
+  Object.assign(state, access, { allJobs: board.jobs, allSites: board.sites })
+  const notice = $('[data-page=projects]')
+  if (notice)
+    notice.innerHTML =
+      icon('folder', 20) +
+      'Проекты' +
+      (state.invites.length ? `<span class="inviteCount">${state.invites.length}</span>` : '')
+  if (state.project && state.project !== 'common' && !projectBy(state.project)) state.project = ''
+  renderScope()
+}
+function renderScope() {
+  state.sites = state.allSites.filter((s) => below(s.project_id, state.project))
+  const ids = new Set(state.sites.map((s) => s.id))
+  state.jobs = state.allJobs.filter((j) => ids.has(j.site_id))
+  if (state.site && !ids.has(Number(state.site))) state.site = ''
+  if (state.page === 'projects')
+    return projectPage(refresh, async (id) => {
+      clearFilters()
+      state.project = id
+      await navigate('jobs')
+    })
   if (state.page === 'sites') renderSites()
   if (state.page === 'jobs') renderBoard()
 }
 function clearFilters() {
   Object.assign(state, { query: '', site: '', filter: 'all', from: '', until: '' })
 }
+function writable(permission) {
+  return canHere(permission, projectBy(state.project)?.id)
+}
+function projectBar() {
+  if (!state.projects.length) return ''
+  const p = projectBy(state.project)
+  const opts = state.share
+    ? ''
+    : option('', 'Все проекты и общий журнал', state.project) +
+      option('common', 'Общий журнал', state.project)
+  return `<section class="projectBar panel"><div class="scopeLine">${icon('folder', 21)}
+    <select id="scope" aria-label="Проект">${opts}${state.projects.map((row) => option(row.id, projectPath(row.id), state.project)).join('')}</select>
+    ${p?.role === 'owner' ? btn('manageAccess', 'users', 'Доступ') : p?.role === 'viewer' ? '<span class="badge mute">Просмотр</span>' : ''}
+    ${state.share ? btn('guestToggle', state.page === 'sites' ? 'jobs' : 'sites', state.page === 'sites' ? 'Рисунки' : 'Объекты') : ''}
+    </div>${p?.description ? `<p class="notes">${esc(p.description)}</p>` : ''}</section>`
+}
+function bindScope() {
+  const el = $('#scope')
+  if (el)
+    el.onchange = () => {
+      state.project = el.value
+      clearFilters()
+      renderScope()
+    }
+  on('#manageAccess', () => projectSharing(projectBy(state.project), refresh))
+  on('#guestToggle', () => {
+    clearFilters()
+    state.page = state.page === 'sites' ? 'jobs' : 'sites'
+    renderScope()
+  })
+}
 function empty(kind, filtered = false) {
   const job = kind === 'jobs'
   return `<section class="empty">
     ${filtered ? icon('search', 42) : '<img width="220" src="/static/wall.svg" alt="">'}
-    <h2>${filtered ? 'Ничего не найдено' : job ? 'Добавьте первый рисунок' : 'Добавьте первый объект'}</h2>
-    <p>${filtered ? 'Попробуйте изменить условия поиска.' : !can('edit') ? 'Здесь будут записи команды.' : job ? 'Укажите объект, размеры макета и дату печати.' : 'Объедините рисунки по адресу или зданию.'}</p>
-    ${filtered ? btn('reset', '', 'Сбросить фильтры') : can('edit') ? btn('start', 'plus', job ? 'Новый рисунок' : 'Новый объект', 'primary') : ''}</section>`
+    <h2>${filtered ? 'Ничего не найдено' : !writable('edit') ? 'Пока пусто' : job ? 'Добавьте первый рисунок' : 'Добавьте первый объект'}</h2>
+    <p>${filtered ? 'Попробуйте изменить условия поиска.' : !writable('edit') ? 'Здесь пока нет записей.' : job ? 'Укажите объект, размеры макета и дату печати.' : 'Объедините рисунки по адресу или зданию.'}</p>
+    ${filtered ? btn('reset', '', 'Сбросить фильтры') : writable('edit') ? btn('start', 'plus', job ? 'Новый рисунок' : 'Новый объект', 'primary') : ''}</section>`
 }
 const total = (jobs) => jobs.reduce((a, j) => a + j.area, 0)
 function stats() {
@@ -95,10 +159,15 @@ function stats() {
     ${metric('area', 'Общая площадь', area(total(state.jobs)), 'purple')}</section>`
 }
 function renderBoard() {
-  const add = can('edit') ? btn('add', 'plus', 'Новый рисунок', 'primary') : ''
+  const add = writable('edit') ? btn('add', 'plus', 'Новый рисунок', 'primary') : ''
   const filtered = state.from || state.until
   $('#main').innerHTML =
-    titleBar('Рисунки', 'План печати и выполненные работы', add) +
+    titleBar(
+      state.share ? esc(projectBy(state.project)?.name) : 'Рисунки',
+      state.share ? 'Рисунки · Только просмотр' : 'План печати и выполненные работы',
+      add,
+    ) +
+    projectBar() +
     stats() +
     `<section class="controls"><div class="tabs">${[
       ['all', 'Все'],
@@ -115,6 +184,7 @@ function renderBoard() {
     <div class="views">${small('grid', 'grid', 'Карточки')}${small('list', 'list', 'Список')}</div></section>
     <div class="period panel" ${filtered ? '' : 'hidden'}>${input('С', 'from', state.from, 'type="date"')}${input('По', 'until', state.until, 'type="date"')}
     ${btn('resetPeriod', '', 'Сбросить')}</div><div id="results"></div>`
+  bindScope()
   on('#add', () => jobForm({}, refresh))
   $('#search').oninput = (e) => {
     state.query = e.target.value
@@ -188,34 +258,36 @@ function card(j) {
   return `<button class="job panel" data-job="${j.id}"><span class="thumb tone${j.id % 4}">
     ${
       j.preview
-        ? `<img loading="lazy" src="/api/files/${j.preview}?preview=1" alt="">`
+        ? `<img loading="lazy" src="${fileUrl(j.preview)}?preview=1" alt="">`
         : `<span class="placeholder">${icon(j.has_plan ? 'plan' : 'jobs', 34)}<small>${j.has_plan ? 'Есть схема' : 'Без превью'}</small></span>`
     }</span>
     ${badge(j)}
     <span class="jobTitle"><b>${esc(j.title)}</b><small title="${esc(location)}">${icon('pin', 15)}<span>${esc(location)}</span></small></span>
     <span class="jobDim">${dimensions(j)}<b>${area(j.area)}</b></span>
     <span class="jobFoot"><span class="${late ? 'red' : ''}">${icon('date', 16)}${date(j.printed || j.planned)}</span>
-    <span class="spacer"></span>${j.has_plan ? icon('plan', 17) : ''}${icon('attach', 16)}${j.file_count}</span></button>`
+    <span class="spacer"></span>${j.has_plan ? icon('plan', 17) : ''}${state.share && !state.attachments ? '' : icon('attach', 16) + j.file_count}</span></button>`
 }
 function renderSites() {
   $('#main').innerHTML =
     titleBar(
       'Объекты',
       'Здания и адреса печати',
-      can('edit') ? btn('addSite', 'plus', 'Новый объект', 'primary') : '',
+      writable('edit') ? btn('addSite', 'plus', 'Новый объект', 'primary') : '',
     ) +
+    projectBar() +
     (state.sites.length
       ? `<section class="gallery grid">${state.sites
           .map((s) => {
             const jobs = state.jobs.filter((j) => j.site_id === s.id)
             return `<article class="panel site"><div class="line"><span class="tile blue">${icon('sites', 24)}</span>
-      ${can('edit') ? small('site' + s.id, 'edit', 'Изменить объект') : can('delete') ? small('deleteSite' + s.id, 'delete', 'Удалить объект') : ''}</div>
-      <h2>${esc(s.name)}</h2>${address(s)}<p class="notes">${esc(s.description)}</p>
+      ${canHere('edit', s.project_id) ? small('site' + s.id, 'edit', 'Изменить объект') : canHere('delete', s.project_id) ? small('deleteSite' + s.id, 'delete', 'Удалить объект') : ''}</div>
+      <h2>${esc(s.name)}</h2><small>${esc(projectPath(s.project_id))}</small>${address(s)}<p class="notes">${esc(s.description)}</p>
       <div class="siteStats"><b>${jobs.length} рис. · ${area(total(jobs))}</b><small>В плане: ${jobs.filter((j) => !j.printed).length}</small></div>
       <button data-site="${s.id}">Рисунки объекта ${icon('next')}</button></article>`
           })
           .join('')}</section>`
       : empty('sites'))
+  bindScope()
   for (const el of ['#addSite', '#start']) on(el, () => siteForm({}, refresh))
   state.sites.forEach((s) => on('#site' + s.id, () => siteForm(s, refresh)))
   state.sites.forEach((s) =>
@@ -230,11 +302,29 @@ function renderSites() {
       (b.onclick = run(() => {
         clearFilters()
         state.site = b.dataset.site
+        if (state.share) {
+          state.page = 'jobs'
+          return renderScope()
+        }
         return navigate('jobs')
       })),
   )
 }
 async function boot() {
+  if (state.share) {
+    const data = await api('data')
+    if (data.post) return publicPost(data.post)
+    Object.assign(state, {
+      allJobs: data.jobs,
+      allSites: data.sites,
+      projects: data.projects,
+      project: data.root,
+      attachments: data.attachments,
+    })
+    document.title = projectBy(data.root).name + ' · PrintCRM'
+    app.innerHTML = `<div class="guestHeader">${brand}<span>${icon('eye')} Только просмотр</span></div><main id="main" class="guest"></main>`
+    return renderScope()
+  }
   try {
     state.me = await api('me')
   } catch (e) {

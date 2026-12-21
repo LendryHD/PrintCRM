@@ -55,6 +55,56 @@ PRAGMA user_version=1;
 """
 
 
+# Preserve file IDs and storage keys across upgrades. Uploads for the editor stay
+# private until the post and all its block references are committed together.
+SCHEMA_2 = """
+CREATE TABLE projects (
+ id INTEGER PRIMARY KEY AUTOINCREMENT, parent_id INTEGER REFERENCES projects(id),
+ owner INTEGER NOT NULL REFERENCES users(id), name TEXT NOT NULL, description TEXT NOT NULL,
+ created INTEGER NOT NULL, updated INTEGER NOT NULL, version INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX projects_by_parent ON projects(parent_id);
+CREATE TABLE members (
+ project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+ user_id INTEGER NOT NULL REFERENCES users(id), role TEXT NOT NULL CHECK(role IN ('viewer','editor')),
+ accepted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(project_id,user_id)
+);
+ALTER TABLE sites ADD COLUMN project_id INTEGER REFERENCES projects(id);
+CREATE INDEX sites_by_project ON sites(project_id);
+CREATE TABLE posts (
+ id INTEGER PRIMARY KEY AUTOINCREMENT, owner INTEGER NOT NULL REFERENCES users(id),
+ kind TEXT NOT NULL CHECK(kind IN ('note','manual')), title TEXT NOT NULL, blocks TEXT NOT NULL,
+ team INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, updated INTEGER NOT NULL,
+ version INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE shares (
+ project_id INTEGER UNIQUE REFERENCES projects(id) ON DELETE CASCADE,
+ post_id INTEGER UNIQUE REFERENCES posts(id) ON DELETE CASCADE,
+ digest TEXT NOT NULL UNIQUE, token BLOB NOT NULL,
+ subtree INTEGER NOT NULL, attachments INTEGER NOT NULL,
+ CHECK ((project_id IS NULL) != (post_id IS NULL))
+);
+ALTER TABLE files RENAME TO files_v1;
+CREATE TABLE files (
+ id INTEGER PRIMARY KEY AUTOINCREMENT, job_id INTEGER REFERENCES jobs(id),
+ post_id INTEGER REFERENCES posts(id), uploader INTEGER REFERENCES users(id),
+ created INTEGER NOT NULL DEFAULT 0,
+ name TEXT NOT NULL, object_key TEXT NOT NULL UNIQUE, size INTEGER NOT NULL,
+ mime TEXT, store_id INTEGER REFERENCES stores(id),
+ CHECK ((job_id IS NOT NULL AND post_id IS NULL AND uploader IS NULL)
+        OR (job_id IS NULL AND uploader IS NOT NULL))
+);
+INSERT INTO files(id,job_id,name,object_key,size,mime,store_id)
+ SELECT id,job_id,name,object_key,size,mime,store_id FROM files_v1;
+UPDATE sqlite_sequence SET seq=MAX(seq,COALESCE((SELECT seq FROM sqlite_sequence WHERE name='files_v1'),0))
+ WHERE name='files';
+DROP TABLE files_v1;
+CREATE INDEX files_job ON files(job_id);
+CREATE INDEX files_post ON files(post_id);
+PRAGMA user_version=2;
+"""
+
+
 def db():
     if "db" not in g:
         conn = sqlite3.connect(
@@ -102,10 +152,12 @@ def initialize():
         with os.fdopen(os.open(key, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as file:
             file.write(Fernet.generate_key())
     cipher()
-    if one("PRAGMA user_version")[0] > 1:
+    version = one("PRAGMA user_version")[0]
+    if version > 2:
         raise RuntimeError("Требуется более новая версия PrintCRM")
     db().execute("PRAGMA journal_mode=WAL")
-    db().executescript("BEGIN IMMEDIATE;\n" + SCHEMA + "\nCOMMIT;")
+    for script in (SCHEMA, SCHEMA_2)[version:]:
+        db().executescript("BEGIN IMMEDIATE;\n" + script + "\nCOMMIT;")
 
 
 def cipher():

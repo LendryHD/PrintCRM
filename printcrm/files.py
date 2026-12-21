@@ -4,15 +4,17 @@ import ipaddress
 import json
 import re
 import secrets
+import time
 from contextlib import contextmanager
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import urllib3
-from flask import Blueprint, Response, abort, current_app, request, send_file
+from flask import Blueprint, Response, abort, current_app, g, request, send_file
 from minio import Minio
 from minio.error import MinioException, S3Error
 
-from .auth import require
+from .access import check_file, job_project
+from .auth import authenticate, require
 from .db import body, boolean, cipher, db, existing, field, one, rows, transaction
 
 api = Blueprint("files", __name__, url_prefix="/api")
@@ -158,7 +160,26 @@ def path(key):
     return current_app.config["DATA"] / "files" / key.rsplit("/", 1)[-1]
 
 
-def image_mime(header):
+def media_mime(header):
+    if header[4:8] == b"ftyp" and header[8:12] in (
+        b"isom",
+        b"iso2",
+        b"iso4",
+        b"iso5",
+        b"iso6",
+        b"mp41",
+        b"mp42",
+        b"avc1",
+        b"M4V ",
+        b"dash",
+        b"MSNV",
+    ):
+        return "video/mp4"
+    if header.startswith(b"\x1a\x45\xdf\xa3") and b"webm" in header.lower():
+        return "video/webm"
+    if header.startswith(b"OggS"):
+        return "video/ogg"
+
     if header.startswith(b"\x89PNG\r\n\x1a\n"):
         return "image/png"
     if header.startswith(b"\xff\xd8\xff"):
@@ -179,15 +200,19 @@ class Upload:
     def read(self, size):
         chunk = request.stream.read(size)
         self.total += len(chunk)
-        if len(self.head) < 16:
-            self.head += chunk[: 16 - len(self.head)]
+        if len(self.head) < 128:
+            self.head += chunk[: 128 - len(self.head)]
         return chunk
 
 
 @api.put("/jobs/<int:jid>/files")
-def upload(jid):
+@api.put("/posts/uploads")
+def upload(jid=None):
     require("upload")
-    existing("jobs", jid)
+    if jid is not None:
+        job_project(jid, write=True)
+    else:
+        cleanup_drafts()
     request.max_content_length = current_app.config["FILE_LIMIT"]
     size = request.content_length
     if not size:
@@ -220,11 +245,25 @@ def upload(jid):
         if size != stream.total:
             abort(400, "Передача файла прервана")
         with transaction() as conn:
-            existing("jobs", jid)
+            # Uploads may be long. Recheck membership and session at commit time.
+            authenticate()
+            require("upload")
+            if jid is not None:
+                job_project(jid, write=True)
+            mime = media_mime(stream.head)
             fid = conn.execute(
-                """INSERT INTO files(job_id,name,object_key,size,mime,store_id)
-                               VALUES(?,?,?,?,?,?)""",
-                (jid, name, key, size, image_mime(stream.head), sid),
+                """INSERT INTO files(job_id,name,object_key,size,mime,store_id,uploader,created)
+                               VALUES(?,?,?,?,?,?,?,?)""",
+                (
+                    jid,
+                    name,
+                    key,
+                    size,
+                    mime,
+                    sid,
+                    None if jid is not None else g.user["id"],
+                    int(time.time()),
+                ),
             ).lastrowid
     except Exception:
         if sid:
@@ -232,7 +271,7 @@ def upload(jid):
         else:
             path(key).unlink(missing_ok=True)
         raise
-    return {"id": fid, "cloud": bool(sid)}
+    return {"id": fid, "name": name, "size": size, "mime": mime, "cloud": bool(sid)}
 
 
 def download_chunks(obj):
@@ -246,28 +285,46 @@ def download_chunks(obj):
 @api.get("/files/<int:fid>")
 def download(fid):
     file = existing("files", fid)
+    check_file(file)
+    return serve(file)
+
+
+def serve(file):
     preview = bool(file["mime"]) and request.args.get("preview") == "1"
     mime = file["mime"] if preview else "application/octet-stream"
     key = file["object_key"]
     if file["store_id"]:
         store = existing("stores", file["store_id"])
-        with remote_errors():
-            obj = connection(store).get_object(store["bucket"], key)
-        response = Response(download_chunks(obj), mimetype=mime)
-        response.call_on_close(obj.close)
-        response.content_length = file["size"]
-        # Werkzeug generates RFC 5987 encoding for non-ASCII names.
-        from io import BytesIO
-
-        response.headers["Content-Disposition"] = send_file(
-            BytesIO(), mimetype=mime, download_name=file["name"], as_attachment=not preview
-        ).headers["Content-Disposition"]
+        size = file["size"]
+        start, end = 0, size
+        partial = "Range" in request.headers and request.method == "GET"
+        if partial:
+            span = request.range.range_for_length(size) if request.range else None
+            if not span:
+                return Response(status=416, headers={"Content-Range": f"bytes */{size}"})
+            start, end = span
+        if request.method == "HEAD":
+            response = Response(mimetype=mime)
+        else:
+            with remote_errors():
+                obj = connection(store).get_object(
+                    store["bucket"], key, offset=start, length=end - start if partial else 0
+                )
+            response = Response(download_chunks(obj), mimetype=mime)
+            response.call_on_close(obj.close)
+        if partial:
+            response.status_code = 206
+            response.headers["Content-Range"] = f"bytes {start}-{end - 1}/{size}"
+        response.content_length = end - start
+        mode = "inline" if preview else "attachment"
+        response.headers["Content-Disposition"] = f"{mode}; filename*=UTF-8''{quote(file['name'], safe='')}"
     else:
         if not path(key).is_file():
             abort(404, "Файл отсутствует на диске")
         response = send_file(
             path(key), mimetype=mime, download_name=file["name"], as_attachment=not preview
         )
+    response.headers["Accept-Ranges"] = "bytes"
     response.headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
     return response
 
@@ -276,6 +333,18 @@ def discard(column, ident):
     # Queue deletion transactionally so a transient storage failure is recoverable.
     db().execute(f"INSERT INTO garbage SELECT object_key,store_id FROM files WHERE {column}=?", (ident,))
     db().execute(f"DELETE FROM files WHERE {column}=?", (ident,))
+
+
+def cleanup_drafts():
+    with transaction():
+        old = rows(
+            "SELECT id FROM files WHERE job_id IS NULL AND post_id IS NULL AND created<? LIMIT 100",
+            int(time.time()) - 86400,
+        )
+        for item in old:
+            discard("id", item["id"])
+    if old:
+        collect()
 
 
 def collect():
@@ -306,9 +375,13 @@ def cleanup():
 
 @api.delete("/files/<int:fid>")
 def delete(fid):
-    require("delete")
     with transaction():
-        existing("files", fid)
+        file = existing("files", fid)
+        check_file(file, write=True)
+        if file["post_id"]:
+            abort(409, "Удалите блок вложения в редакторе публикации")
+        if file["job_id"]:
+            require("delete")
         discard("id", fid)
     collect()
     return {"ok": True}

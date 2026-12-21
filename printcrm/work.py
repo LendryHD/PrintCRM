@@ -7,6 +7,7 @@ from datetime import date
 
 from flask import Blueprint, abort, g
 
+from .access import check_project, check_transfer, job_project, project_roles
 from .auth import require
 from .db import body, boolean, check_version, db, existing, field, rows, transaction
 from .files import attachments, collect, discard
@@ -59,13 +60,29 @@ def day(data, key):
 
 @api.get("/board")
 def board():
-    sites = rows("SELECT * FROM sites ORDER BY name")
-    jobs = rows("""SELECT j.id, j.title, j.description, j.location, j.site_id, j.planned, j.printed,
-                 j.width_mm, j.height_mm, j.area, j.manual, j.version, j.plan!='[]' AS has_plan,
-                 (SELECT count(*) FROM files WHERE job_id=j.id) AS file_count,
-                 (SELECT min(id) FROM files WHERE job_id=j.id AND mime IS NOT NULL) AS preview
-                 FROM jobs j ORDER BY j.printed IS NOT NULL,
-                 CASE WHEN j.printed IS NULL THEN j.planned END, j.printed DESC, j.id DESC""")
+    return scoped_board(project_roles(), common=True)
+
+
+def scoped_board(ids, common=False, files=True):
+    marks = ",".join("?" for _ in ids) or "NULL"
+    scope = f"s.project_id IN ({marks})"
+    if common:
+        scope += " OR s.project_id IS NULL"
+    sites = rows(f"SELECT s.* FROM sites s WHERE {scope} ORDER BY s.name", *ids)
+    media = (
+        """(SELECT count(*) FROM files WHERE job_id=j.id) AS file_count,
+           (SELECT min(id) FROM files WHERE job_id=j.id AND mime LIKE 'image/%') AS preview"""
+        if files
+        else "0 AS file_count,NULL AS preview"
+    )
+    jobs = rows(
+        f"""SELECT j.id, j.title, j.description, j.location, j.site_id, j.planned, j.printed,
+              j.width_mm, j.height_mm, j.area, j.manual, j.version, j.plan!='[]' AS has_plan,
+              {media} FROM jobs j JOIN sites s ON j.site_id=s.id WHERE {scope}
+              ORDER BY j.printed IS NOT NULL, CASE WHEN j.printed IS NULL THEN j.planned END,
+              j.printed DESC, j.id DESC""",
+        *ids,
+    )
     return {"sites": sites, "jobs": jobs}
 
 
@@ -76,9 +93,12 @@ def site_fields(data):
 
 
 def insert_site(data):
+    values = site_fields(data)
+    pid = data.get("project_id")
+    check_project(pid, write=True)
     return (
         db()
-        .execute("INSERT INTO sites(name,address,description) VALUES(?,?,?)", site_fields(data))
+        .execute("INSERT INTO sites(name,address,description,project_id) VALUES(?,?,?,?)", (*values, pid))
         .lastrowid
     )
 
@@ -89,11 +109,15 @@ def save_site(sid=None):
     require("edit")
     data = body()
     with transaction() as conn:
-        if sid:
-            check_version(existing("sites", sid), data)
+        if sid is not None:
+            site = existing("sites", sid)
+            check_project(site["project_id"], write=True)
+            check_version(site, data)
+            pid = data.get("project_id", site["project_id"])
+            check_transfer(site["project_id"], pid)
             conn.execute(
-                "UPDATE sites SET name=?,address=?,description=?,version=version+1 WHERE id=?",
-                (*site_fields(data), sid),
+                "UPDATE sites SET name=?,address=?,description=?,project_id=?,version=version+1 WHERE id=?",
+                (*site_fields(data), pid, sid),
             )
         else:
             sid = insert_site(data)
@@ -104,7 +128,9 @@ def save_site(sid=None):
 def remove_site(sid):
     require("delete")
     with transaction() as conn:
-        check_version(existing("sites", sid), body())
+        site = existing("sites", sid)
+        check_project(site["project_id"], write=True)
+        check_version(site, body())
         if conn.execute("SELECT id FROM jobs WHERE site_id=?", (sid,)).fetchone():
             abort(409, "Сначала перенесите или удалите рисунки объекта")
         conn.execute("DELETE FROM sites WHERE id=?", (sid,))
@@ -113,9 +139,14 @@ def remove_site(sid):
 
 @api.get("/jobs/<int:jid>")
 def detail(jid):
+    job_project(jid)
+    return job_detail(jid)
+
+
+def job_detail(jid, files=True):
     job = dict(existing("jobs", jid))
     job["plan"] = json.loads(job["plan"])
-    job["files"] = attachments(jid)
+    job["files"] = attachments(jid) if files else []
     return job
 
 
@@ -148,13 +179,17 @@ def save_job(jid=None):
         int(time.time()),
     )
     with transaction() as conn:
-        if jid:
+        if jid is not None:
+            old = job_project(jid, write=True)
             check_version(existing("jobs", jid), data)
         if "new_site" in data:
             sid = insert_site(data["new_site"])
         else:
             sid = existing("sites", data.get("site_id"))["id"]
-        if jid:
+        pid = existing("sites", sid)["project_id"]
+        check_project(pid, write=True)
+        if jid is not None:
+            check_transfer(old, pid)
             conn.execute(
                 """UPDATE jobs SET title=?,description=?,location=?,planned=?,printed=?,
                          width_mm=?,height_mm=?,area=?,manual=?,plan=?,updated=?,site_id=?,
@@ -175,6 +210,7 @@ def save_job(jid=None):
 def remove_job(jid):
     require("delete")
     with transaction() as conn:
+        job_project(jid, write=True)
         check_version(existing("jobs", jid), body())
         discard("job_id", jid)
         conn.execute("DELETE FROM jobs WHERE id=?", (jid,))

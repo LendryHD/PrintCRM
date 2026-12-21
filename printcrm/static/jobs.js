@@ -7,6 +7,12 @@ import {
   bindForm,
   btn,
   can,
+  canHere,
+  fileUrl,
+  projectBy,
+  projectChoices,
+  projectPath,
+  hasOwnerAccess,
   check,
   date,
   dialog,
@@ -37,16 +43,33 @@ const siteInputs = (s = {}) =>
     s.name,
     'required maxlength="160" placeholder="Например, школа № 57"',
   ) + input('Адрес или координаты', 'address', s.address, 'maxlength="350" placeholder="Город, улица, дом"')
+function chooseProject(current, locked = false, onlyOwn = false) {
+  if (!state.projects.length) return ''
+  return `<label>Проект<select name="project_id" ${locked ? 'disabled' : ''}>${projectChoices(current, (p) => canHere('edit', p.id) && (!onlyOwn || p.role === 'owner' || p.id === current))}</select><small>Общий журнал виден всем пользователям PrintCRM.</small></label>`
+}
 export function siteForm(s, refresh) {
+  const pid = s.id ? s.project_id : projectBy(state.project)?.id
+  const movable = !s.id || (can('delete') && hasOwnerAccess(pid))
+
   dialog(
     s.id ? 'Изменить объект' : 'Новый объект',
-    `<form><section class="pad stack">${siteInputs(s)}${description(s.description, 4000)}</section>
+    `<form><section class="pad stack">${chooseProject(pid, !movable, !!s.id)}${siteInputs(s)}${description(s.description, 4000)}</section>
     ${footer('Сохранить', s.id && can('delete') ? btn('delSite', 'delete', 'Удалить', 'danger') : '')}</form>`,
   )
   bindForm(async (d) => {
+    const project_id = movable ? Number(d.project_id) || null : pid
+    if (
+      s.id &&
+      s.project_id !== project_id &&
+      !confirm(
+        'Перенести объект со всеми рисунками и вложениями? Они станут доступны получателям нового проекта.',
+      )
+    )
+      return
     await api('sites' + (s.id ? '/' + s.id : ''), s.id ? 'PUT' : 'POST', {
       ...d,
       name: d.siteName,
+      project_id,
       version: s.version,
     })
     modal.close()
@@ -61,12 +84,12 @@ export function siteForm(s, refresh) {
   })
 }
 const dimensions = (j) => `${num(j.width_mm)} × ${num(j.height_mm)} мм`
-function attachment(f) {
+function attachment(f, canDelete) {
   return `<div class="file">
-    ${f.mime ? `<a href="/api/files/${f.id}?preview=1" target="_blank" rel="noopener"><img src="/api/files/${f.id}?preview=1" alt="Открыть изображение"></a>` : icon('attach', 23)}
-    <a class="grow" href="/api/files/${f.id}"><b>${esc(f.name)}</b><small>${size(f.size)} · ${f.cloud ? 'MinIO' : 'Сервер'}</small></a>
-    <a class="square" title="Скачать" aria-label="Скачать" href="/api/files/${f.id}">${icon('download')}</a>
-    ${can('delete') ? small('delFile' + f.id, 'delete', 'Удалить файл') : ''}</div>`
+    ${f.mime?.startsWith('image/') ? `<a href="${fileUrl(f.id)}?preview=1" target="_blank" rel="noopener"><img src="${fileUrl(f.id)}?preview=1" alt="Открыть изображение"></a>` : icon('attach', 23)}
+    <a class="grow" href="${fileUrl(f.id)}"><b>${esc(f.name)}</b><small>${size(f.size)}${state.share ? '' : f.cloud ? ' · MinIO' : ' · Сервер'}</small></a>
+    <a class="square" title="Скачать" aria-label="Скачать" href="${fileUrl(f.id)}">${icon('download')}</a>
+    ${canDelete ? small('delFile' + f.id, 'delete', 'Удалить файл') : ''}</div>`
 }
 const dropzone = () => `<label class="drop" id="drop">${icon('upload', 25)}
   <b>Выбрать или перетащить файлы</b><small>Можно вставить скриншот из буфера · до ${size(state.me.file_limit)} на файл</small>
@@ -186,22 +209,23 @@ function address(s) {
 export async function detail(id, refresh) {
   const j = await api('jobs/' + id),
     s = siteOf(j)
-  const cover = j.files.find((f) => f.mime)
+  const cover = j.files.find((f) => f.mime?.startsWith('image/'))
+  const allowed = (permission) => canHere(permission, s.project_id)
   const datum = (label, text) => `<div><small>${label}</small><b>${text}</b></div>`
   dialog(
     j.title,
     `<div class="pad stack">
     <div class="line">${badge(j)}<span class="sub">Рисунок № ${id}</span></div>
-    ${cover ? `<a class="coverImage" href="/api/files/${cover.id}?preview=1" target="_blank" rel="noopener"><img src="/api/files/${cover.id}?preview=1" alt="${esc(cover.name)}"></a>` : ''}
+    ${cover ? `<a class="coverImage" href="${fileUrl(cover.id)}?preview=1" target="_blank" rel="noopener"><img src="${fileUrl(cover.id)}?preview=1" alt="${esc(cover.name)}"></a>` : ''}
     <section class="facts soft">${datum('Размер макета', dimensions(j))}${datum('Площадь' + (j.manual ? ' · вручную' : ''), area(j.area))}
     ${datum('Дата в плане', date(j.planned))}${datum('Дата печати', date(j.printed))}</section>
-    <section class="place">${icon('pin', 22)}<div><h3>${esc(s.name)}</h3>${address(s)}<p>${esc(j.location)}</p></div></section>
+    <section class="place">${icon('pin', 22)}<div><small>${esc(projectPath(s.project_id))}</small><h3>${esc(s.name)}</h3>${address(s)}<p>${esc(j.location)}</p></div></section>
     ${j.description ? `<p class="notes">${esc(j.description)}</p>` : ''}
     ${j.plan.length ? `<section><h3>Схема помещения</h3><button class="planPreview" id="viewPlan">${planSvg(j.plan)}</button></section>` : ''}
-    <section><h3>Вложения · ${j.files.length}</h3>${j.files.map(attachment).join('')}</section>
-    ${can('upload') ? dropzone() + btn('send', 'upload', 'Загрузить выбранные файлы') : ''}
-    </div><footer>${can('delete') ? small('delJob', 'delete', 'Удалить рисунок') : ''}<span class="spacer"></span>
-    ${can('edit') ? btn('editJob', 'edit', 'Изменить') + (!j.printed ? btn('finish', 'check', 'Напечатано', 'primary') : '') : btn('cancel', '', 'Закрыть')}</footer>`,
+    <section><h3>${state.share && !state.attachments ? 'Вложения закрыты' : 'Вложения · ' + j.files.length}</h3>${j.files.map((f) => attachment(f, allowed('delete'))).join('')}</section>
+    ${allowed('upload') ? dropzone() + btn('send', 'upload', 'Загрузить выбранные файлы') : ''}
+    </div><footer>${allowed('delete') ? small('delJob', 'delete', 'Удалить рисунок') : ''}<span class="spacer"></span>
+    ${allowed('edit') ? btn('editJob', 'edit', 'Изменить') + (!j.printed ? btn('finish', 'check', 'Напечатано', 'primary') : '') : btn('cancel', '', 'Закрыть')}</footer>`,
     true,
   )
   const queue = fileQueue()
@@ -255,16 +279,31 @@ export async function detail(id, refresh) {
 export function jobForm(j, refresh) {
   let plan = j.plan || [],
     factor = j.id ? 1 : 10
-  const site =
-    j.site_id ||
-    state.site ||
-    (state.sites.length === 1 ? state.sites[0].id : state.sites.length ? '' : 'new')
+  const selected = state.allSites.find((s) => s.id === Number(j.site_id || state.site))
+  const pid = selected ? selected.project_id : projectBy(state.project)?.id || null
+  function sitesIn(projectId) {
+    const sites = state.allSites.filter((s) => s.project_id === projectId && canHere('edit', s.project_id))
+    const current =
+      selected?.project_id === projectId
+        ? selected.id
+        : sites.length === 1
+          ? sites[0].id
+          : sites.length
+            ? ''
+            : 'new'
+    return (
+      (sites.length > 1 ? option('', 'Выберите объект', current) : '') +
+      sites.map((s) => option(s.id, s.name + (s.address ? ' · ' + s.address : ''), current)).join('') +
+      option('new', '＋ Новый объект', current)
+    )
+  }
   const dim = 'type="number" step="any" min="0.001" required inputmode="decimal"'
   dialog(
     j.id ? 'Изменить рисунок' : 'Новый рисунок',
     `<form id="jobForm"><div class="pad stack">
     ${input('Название рисунка', 'title', j.title, 'required maxlength="160" placeholder="Например, Театральные маски" autofocus')}
-    <label>Объект<select name="site_id" required>${state.sites.length > 1 ? option('', 'Выберите объект', site) : ''}${state.sites.map((s) => option(s.id, s.name + (s.address ? ' · ' + s.address : ''), site)).join('')}${option('new', '＋ Новый объект', site)}</select></label>
+    ${chooseProject(pid, !!j.id && (!can('delete') || !hasOwnerAccess(pid)), !!j.id)}
+    <label>Объект<select name="site_id" required>${sitesIn(pid)}</select></label>
     <fieldset id="newSite" class="soft stack">${siteInputs()}</fieldset>
     ${input('Расположение на объекте', 'location', j.location, 'maxlength="350" placeholder="Этаж, помещение, стена"')}
     <div class="pair"><label>Статус<select name="status">${option('planned', 'В плане', j.printed ? '' : 'planned')}${option('printed', 'Напечатано', j.printed ? 'printed' : '')}</select></label>
@@ -297,6 +336,11 @@ export function jobForm(j, refresh) {
   function setSite() {
     $('#newSite').hidden = $('#newSite').disabled = f.site_id.value !== 'new'
   }
+  if (f.project_id)
+    f.project_id.onchange = () => {
+      f.site_id.innerHTML = sitesIn(Number(f.project_id.value) || null)
+      setSite()
+    }
   f.site_id.onchange = setSite
   setSite()
   function calc() {
@@ -340,8 +384,20 @@ export function jobForm(j, refresh) {
       printed: d.printed || '',
       plan,
     }
-    if (d.site_id === 'new') data.new_site = { name: d.siteName, address: d.address }
+    if (d.site_id === 'new')
+      data.new_site = {
+        name: d.siteName,
+        address: d.address,
+        project_id: f.project_id?.disabled ? pid : Number(d.project_id) || null,
+      }
     else data.site_id = Number(d.site_id)
+    const destination = f.project_id?.disabled ? pid : Number(d.project_id) || null
+    if (
+      j.id &&
+      pid !== destination &&
+      !confirm('Перенести рисунок со схемой и вложениями? Они станут видны получателям нового проекта.')
+    )
+      return
     const result = await api('jobs' + (j.id ? '/' + j.id : ''), j.id ? 'PUT' : 'POST', data)
     if ((await send(result.id, queue, refresh)) === false) return
     modal.close()

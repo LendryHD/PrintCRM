@@ -4,6 +4,13 @@ export const app = $('#app'),
   modal = $('#modal')
 export const state = {
   me: null,
+  projects: [],
+  project: '',
+  invites: [],
+  allSites: [],
+  allJobs: [],
+  share: /^\/s\/[\w-]{43}$/.test(location.pathname) ? location.pathname : '',
+
   jobs: [],
   sites: [],
   page: 'jobs',
@@ -14,7 +21,7 @@ export const state = {
   until: '',
   view: localStorage.view === 'list' ? 'list' : 'grid',
 }
-export const can = (p) => state.me.permissions.includes(p)
+export const can = (p) => !!state.me?.permissions.includes(p)
 export const esc = (v) =>
   String(v ?? '').replace(
     /[&<>"']/g,
@@ -43,10 +50,51 @@ export const today = () => {
   return new Date(+d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 }
 export const area = (n) => num(n) + ' м²'
-export const siteOf = (j) => state.sites.find((s) => s.id === j.site_id) || {}
+export const siteOf = (j) => state.allSites.find((s) => s.id === j.site_id) || {}
 export const badge = (j) =>
   `<span class="badge ${j.printed ? 'green' : 'blue'}">${j.printed ? 'Напечатано' : 'В плане'}</span>`
+export const fileUrl = (id) => (state.share || '/api') + '/files/' + id
+export const projectBy = (id) => state.projects.find((p) => p.id === Number(id))
+export const canHere = (permission, id) =>
+  can(permission) && (!id || ['editor', 'owner'].includes(projectBy(id)?.role))
+export const hasOwnerAccess = (id) => !id || projectBy(id)?.role === 'owner'
+export function projectPath(id) {
+  const chain = []
+  let p = projectBy(id)
+  while (p) {
+    chain.unshift(p.name)
+    p = projectBy(p.parent_id)
+  }
+  return chain.join(' / ') || 'Общий журнал'
+}
+export function below(id, root) {
+  if (!root) return true
+  if (root === 'common') return !id
+  for (let p = projectBy(id); p; p = projectBy(p.parent_id)) if (p.id === Number(root)) return true
+  return false
+}
+export const projectChoices = (id, filter = () => true, label = 'Общий журнал') =>
+  option('', label, id || '') +
+  state.projects
+    .filter(filter)
+    .map((p) => option(p.id, projectPath(p.id), id))
+    .join('')
+export const stamp = (ts) =>
+  new Date(ts * 1000).toLocaleDateString('ru-RU', { year: 'numeric', month: 'long', day: 'numeric' })
 const paths = {
+  folder: 'M3 7V5a1 1 0 0 1 1-1h5l3 3h8a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18',
+  book: 'M12 6C8 3 4 4 2 5v14c3-1 6-1 10 1 4-2 7-2 10-1V5c-2-1-6-2-10 1v14',
+  note: 'M5 3h14a1 1 0 0 1 1 1v11l-6 6H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM14 21v-6h6M8 8h8M8 12h5',
+  link: 'm9 15 6-6m-5-3 2-2a5.6 5.6 0 0 1 8 8l-2 2M6 10l-2 2a5.6 5.6 0 0 0 8 8l2-2',
+  copy: 'M9 8h12v13H9zM15 5V3H3v12h3',
+  excel: 'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2ZM3 9h18M3 15h18M10 9v12',
+  up: 'M5 12l7-7 7 7M12 5v14',
+  down: 'M5 12l7 7 7-7M12 19V5',
+  video: 'M3 5h13v14H3zM16 10l6-3v10l-6-3M8 10l3 2-3 2z',
+  eye: 'M2 12Q12 -3 22 12 12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  quote: 'M10 5C5 6 3 11 3 18h7v-7H6m15-6c-5 1-7 6-7 13h7v-7h-4',
+  lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
+
   jobs: 'M3 5Q3 3 5 3H19Q21 3 21 5V19Q21 21 19 21H5Q3 21 3 19Z M3 17l5-5 4 4 4-5 5 5 M10 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0',
   sites: 'M3 21h18M5 21V4a1 1 0 0 1 1-1h9v18m0-14h5v14M8 7h3m-3 4h3m-3 4h3m-2 6v-3h2v3',
   users:
@@ -119,11 +167,11 @@ export function toast(message, error = false) {
     tray.setAttribute('role', 'status')
     root.append(tray)
   }
-  tray.append(node)
-  setTimeout(() => node.remove(), error ? 8000 : 3500)
+  tray.replaceChildren(node)
+  setTimeout(() => node.remove(), error ? 8000 : 2000)
 }
 export async function api(url, method = 'GET', data) {
-  const r = await fetch('/api/' + url, {
+  const r = await fetch((state.share || '/api') + '/' + url, {
     method,
     headers: { 'X-PrintCRM': '1', 'Content-Type': 'application/json' },
     body: JSON.stringify(data),

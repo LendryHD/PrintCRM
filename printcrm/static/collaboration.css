@@ -1,0 +1,664 @@
+/* Navigation, workspace and project tree */
+nav .group {
+  margin-top: 27px;
+}
+.inviteCount {
+  margin-left: auto;
+  border-radius: 20px;
+  min-width: 22px;
+  padding: 2px 6px;
+  background: #d7e3ff;
+  color: #203fc0;
+  font-size: 12px;
+}
+.guestHeader,
+.scopeLine,
+.copyLine,
+.member,
+.actions,
+.projectRow,
+.projectName,
+.rowActions,
+.blockTools,
+.postFlags,
+.fileSummary,
+.videoBar,
+.docItem,
+.byline,
+.articleType,
+.selection > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.guestHeader {
+  justify-content: space-between;
+  padding: 18px max(5vw, 20px);
+  background: #112039;
+  color: #d4def2;
+}
+.guestHeader span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+#main.guest {
+  max-width: 1320px;
+  margin: 0 auto;
+}
+.projectBar {
+  padding: 10px 15px;
+  margin-bottom: 16px;
+}
+.scopeLine > svg {
+  color: var(--blue);
+}
+.scopeLine select {
+  flex: 1;
+  background: transparent;
+  border-color: transparent;
+  font-weight: 600;
+  cursor: pointer;
+}
+.scopeLine select:hover {
+  border-color: var(--line);
+}
+.projectBar .notes {
+  padding: 3px 12px 8px 45px;
+}
+.invitation {
+  padding: 20px;
+  margin-bottom: 15px;
+  flex-wrap: wrap;
+}
+.invitation .grow {
+  min-width: 190px;
+}
+.selectBar {
+  margin: 4px 0 12px;
+  padding: 0 6px;
+}
+button.excel {
+  color: #087958;
+}
+.bigIcon {
+  background: #e5edff;
+  width: 80px;
+  height: 80px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 22px;
+  margin: 5px auto 16px;
+}
+.projectRow {
+  padding: 15px 20px;
+  gap: 8px;
+  min-height: 84px;
+  border-bottom: 1px solid #e8ecf5;
+}
+.projectRow:hover {
+  background: #f9fbff;
+}
+.projectName {
+  background: none;
+  text-align: left;
+  border: 0;
+  justify-content: flex-start;
+  padding: 5px;
+  line-height: 1.55;
+}
+.projectName b {
+  font-size: 16px;
+  display: block;
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+.projectName small {
+  font-weight: 400;
+}
+.projectDesc {
+  max-width: 60ch;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.projectName:hover {
+  background: none;
+  color: var(--blue);
+}
+.projectTotals {
+  padding: 0 16px;
+  text-align: right;
+}
+.projectTotals small {
+  margin-top: 5px;
+}
+.rowActions {
+  gap: 2px;
+}
+.rowActions .square {
+  width: 36px;
+  height: 36px;
+  min-height: 0;
+}
+.fold,
+.indent {
+  width: 28px;
+  flex-shrink: 0;
+}
+.fold .icon {
+  transform: rotate(90deg);
+}
+.fold.closed .icon {
+  transform: none;
+}
+.tree {
+  overflow: hidden;
+}
+.subtree {
+  border-left: 1px solid #dfe6f3;
+  margin-left: 28px;
+}
+.treeHint {
+  margin-top: 16px;
+}
+.projectNode .projectNode .projectNode .subtree {
+  margin-left: 8px;
+}
+.selection > div {
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.selection {
+  display: grid;
+  gap: 8px;
+}
+hr {
+  margin: 3px 0;
+  border: none;
+  border-top: 1px solid var(--line);
+  width: 100%;
+}
+.inviteForm {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 175px) auto;
+  align-items: end;
+  gap: 9px;
+}
+.member {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.member select {
+  width: auto;
+  font-size: 13px;
+  max-width: 155px;
+}
+.member .grow {
+  overflow-wrap: anywhere;
+}
+.actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.copyLine {
+  gap: 8px;
+}
+.copyLine input {
+  flex: 1;
+}
+.notice {
+  color: #7a541d;
+  background: #fff2d6;
+  padding: 12px;
+  border-radius: 10px;
+}
+#linkPanel h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#linkPanel > p {
+  margin-top: 0;
+}
+/* Notes and manuals */
+.postCard {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  padding: 20px;
+  gap: 16px;
+}
+.postCard > .line button {
+  z-index: 1;
+}
+.postName {
+  border: 0;
+  background: transparent;
+  justify-content: start;
+  padding: 0;
+  font-size: 19px;
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  align-items: start;
+  flex: 1;
+  text-align: left;
+}
+.postName:after {
+  position: absolute;
+  content: '';
+  inset: 0;
+  cursor: pointer;
+  border-radius: 16px;
+}
+.postName:active {
+  transform: none;
+}
+.postName:hover {
+  color: var(--blue);
+  background: transparent;
+}
+.postName:hover:after {
+  outline: 1px solid #b6c8fe;
+}
+.postFlags {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.postMeta {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.postMeta b {
+  font-weight: 550;
+}
+.postMeta small {
+  margin-top: 3px;
+}
+.postFilters .search {
+  width: 280px;
+}
+.composer.wide,
+.readerDialog.wide {
+  width: 840px;
+}
+.block {
+  padding: 12px 15px 17px;
+  border-radius: 13px;
+  background: #f6f8fc;
+  display: grid;
+  gap: 9px;
+  border: 1px solid #e3e8f4;
+  min-width: 0;
+}
+.block + .block {
+  margin-top: 12px;
+}
+.block > .line small {
+  color: #385388;
+  font-weight: 600;
+}
+.block > .line {
+  gap: 5px;
+}
+.block textarea {
+  font-size: 16px;
+  line-height: 1.6;
+}
+.blockTools {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.blockTools button {
+  font-size: 13px;
+  padding: 7px 12px;
+  min-height: 38px;
+}
+.fileSummary {
+  font-size: 14px;
+  color: #304e85;
+  overflow-wrap: anywhere;
+}
+.fileSummary b {
+  flex: 1;
+  min-width: 0;
+}
+.reader {
+  max-width: 840px;
+  margin: 30px auto 60px;
+}
+.article {
+  padding: clamp(22px, 4vw, 48px);
+  font-size: 17px;
+  color: #25354c;
+  overflow-wrap: anywhere;
+}
+.article h1 {
+  font-size: clamp(26px, 3vw, 35px);
+  margin: 14px 0 26px;
+  color: #142747;
+}
+.article h2 {
+  font-size: 23px;
+  margin: 30px 0 10px;
+  color: #1b3156;
+}
+.article p,
+.article blockquote {
+  font-size: inherit;
+  white-space: pre-wrap;
+  line-height: 1.76;
+  color: inherit;
+  margin: 18px 0;
+}
+.article blockquote {
+  padding: 15px 20px;
+  background: #edf3ff;
+  border-radius: 0 12px 12px 0;
+  border-left: 4px solid var(--blue);
+  color: #24427b;
+}
+.articleType {
+  font-weight: 650;
+  font-size: 14px;
+  color: var(--blue);
+  gap: 8px;
+}
+.byline {
+  border-top: 1px solid var(--line);
+  margin-top: 36px;
+  padding: 22px 0 0;
+  font-size: 15px;
+}
+.byline .avatar {
+  width: 42px;
+  height: 42px;
+}
+.byline small {
+  margin-top: 4px;
+}
+.article figure {
+  margin: 26px 0;
+  text-align: center;
+}
+.article figure img {
+  display: block;
+  max-height: 650px;
+  max-width: 100%;
+  margin: auto;
+  border-radius: 12px;
+}
+.article figcaption,
+.watch {
+  font-size: 14px;
+  margin: 9px auto;
+  display: block;
+}
+.article figcaption {
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+.docItem {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #f6f9ff;
+  text-align: left;
+  padding: 16px;
+  font-size: 15px;
+}
+.article iframe,
+.movie {
+  width: 100%;
+  display: block;
+  border: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #0d1729;
+  color: white;
+}
+.article iframe {
+  aspect-ratio: 16/9;
+}
+.movie video {
+  display: block;
+  width: 100%;
+  max-height: 70dvh;
+  min-height: 145px;
+  background: #080e1a;
+}
+.videoBar {
+  padding: 9px 14px;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.videoBar button,
+.videoBar select,
+.videoBar a {
+  background: #223351;
+  border: 0;
+  border-radius: 7px;
+  color: white;
+  width: auto;
+  min-height: 32px;
+  padding: 6px 11px;
+  font-size: 13px;
+}
+.videoBar a {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.videoBar button:hover,
+.videoBar a:hover {
+  background: #304567;
+}
+.formatError {
+  padding: 10px;
+  color: white;
+}
+@media (max-width: 850px) {
+  .projectRow {
+    display: grid;
+    grid-template-columns: 20px 24px minmax(0, 1fr) auto;
+    gap: 4px;
+    padding: 12px;
+  }
+  .projectTotals {
+    grid-column: 3;
+    grid-row: 2;
+    text-align: left;
+    padding: 0 4px;
+  }
+  .projectTotals small {
+    display: inline;
+    margin-left: 8px;
+  }
+  .projectName {
+    grid-column: 3/5;
+    justify-content: start;
+  }
+  .rowActions {
+    justify-content: end;
+  }
+  .subtree {
+    margin-left: 16px;
+  }
+  .reader {
+    margin: 15px auto 0;
+    border-radius: 12px;
+  }
+}
+@media (max-width: 600px) {
+  .guestHeader {
+    font-size: 12px;
+    padding: 14px;
+  }
+  .guestHeader .brand {
+    font-size: 19px;
+  }
+  .guestHeader .brand img {
+    width: 30px;
+    height: 30px;
+  }
+  .guestHeader span .icon {
+    display: none;
+  }
+  .guest .pageTitle h1 {
+    font-size: 21px;
+  }
+  .scopeLine {
+    gap: 6px;
+  }
+  .scopeLine button {
+    padding: 7px 10px;
+    font-size: 13px;
+  }
+  .scopeLine select {
+    padding: 7px 0;
+    font-size: 14px;
+  }
+  .projectBar {
+    padding: 6px 10px;
+  }
+  .projectBar .notes {
+    font-size: 13px;
+    padding-left: 28px;
+  }
+  .member .avatar {
+    display: none;
+  }
+  .member {
+    gap: 5px;
+    font-size: 13px;
+    flex-wrap: wrap;
+  }
+  .member select {
+    width: 122px;
+    font-size: 12px;
+    padding: 5px;
+  }
+  .member .grow {
+    min-width: 90px;
+  }
+  .inviteForm {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .inviteForm > label:first-child {
+    grid-column: 1/-1;
+  }
+  .inviteForm select {
+    font-size: 14px;
+    padding: 8px;
+  }
+  .copyLine button,
+  .actions button {
+    font-size: 13px;
+    padding: 8px 10px;
+  }
+  .invitation {
+    padding: 14px;
+  }
+  .invitation .grow {
+    width: 100%;
+    flex-basis: 100%;
+  }
+  .rowActions {
+    gap: 0;
+  }
+  .rowActions .square {
+    width: 33px;
+  }
+  .projectRow {
+    padding: 9px;
+    grid-template-columns: 20px 20px minmax(0, 1fr) auto;
+  }
+  .projectRow .rowActions {
+    grid-row: 2;
+    grid-column: 4;
+  }
+  .projectName {
+    gap: 9px;
+  }
+  .projectName .tile {
+    width: 35px;
+    height: 35px;
+  }
+  .projectName b {
+    font-size: 15px;
+  }
+  .projectName small {
+    font-size: 12px;
+  }
+  .projectTotals {
+    grid-column: 1/4;
+    padding: 0;
+    overflow-wrap: anywhere;
+  }
+  .projectTotals small {
+    font-size: 11px;
+    display: block;
+    margin: 0;
+  }
+  .projectTotals b {
+    font-size: 13px;
+  }
+  .subtree {
+    margin-left: 9px;
+  }
+  .projectNode .projectNode .projectNode .subtree {
+    margin-left: 3px;
+  }
+  .block {
+    padding: 8px;
+  }
+  .blockTools {
+    gap: 5px;
+  }
+  .blockTools button {
+    font-size: 12px;
+    padding: 6px 9px;
+  }
+  .postFilters .search {
+    width: 100%;
+  }
+  .postFilters .tabs {
+    order: 0;
+  }
+  .postFilters .search input::placeholder {
+    color: #7a8aa8;
+  }
+  .article {
+    padding: 20px 15px;
+    font-size: 16px;
+  }
+  .article p,
+  .article blockquote {
+    line-height: 1.6;
+  }
+  .article h2 {
+    font-size: 20px;
+  }
+  .article figure {
+    margin: 22px 0;
+  }
+  .article iframe,
+  .movie {
+    border-radius: 9px;
+  }
+  .videoBar {
+    gap: 5px;
+    padding: 8px;
+  }
+  .videoBar select,
+  .videoBar button,
+  .videoBar a {
+    font-size: 12px;
+    padding: 6px;
+  }
+  .videoBar a .icon {
+    width: 14px;
+  }
+}
