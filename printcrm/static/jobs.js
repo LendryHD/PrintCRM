@@ -1,3 +1,6 @@
+import { stages } from './ui.js'
+import { building } from './building.js'
+import { versions, jobTools, prep, passportData, previewable } from './production.js'
 import {
   $,
   $$,
@@ -85,20 +88,27 @@ export function siteForm(s, refresh) {
 }
 const dimensions = (j) => `${num(j.width_mm)} × ${num(j.height_mm)} мм`
 function attachment(f, canDelete) {
+  if (state.readonlyFiles)
+    return `<div class="file">${f.mime?.startsWith('image/') ? `<img src="${fileUrl(f.id)}?preview=1">` : ''}${esc(f.name)}</div>`
+  const tif = !state.share && previewable(f) && !f.mime?.startsWith('image/')
+
   return `<div class="file">
     ${f.mime?.startsWith('image/') ? `<a href="${fileUrl(f.id)}?preview=1" target="_blank" rel="noopener"><img src="${fileUrl(f.id)}?preview=1" alt="Открыть изображение"></a>` : icon('attach', 23)}
-    <a class="grow" href="${fileUrl(f.id)}"><b>${esc(f.name)}</b><small>${size(f.size)}${state.share ? '' : f.cloud ? ' · MinIO' : ' · Сервер'}</small></a>
+    ${tif ? `<a href="${fileUrl(f.id)}/thumbnail" target="_blank" rel="noopener">Превью</a>` : ''}
+    <a class="grow" href="${fileUrl(f.id)}"><b>${esc(f.name)}</b><small>${size(f.size)}${f.purpose === 'before' ? ' · До' : f.purpose === 'after' ? ' · После' : ''}${state.share ? '' : f.cloud ? ' · MinIO' : ' · Сервер'}</small></a>
     <a class="square" title="Скачать" aria-label="Скачать" href="${fileUrl(f.id)}">${icon('download')}</a>
     ${canDelete ? small('delFile' + f.id, 'delete', 'Удалить файл') : ''}</div>`
 }
-const dropzone = () => `<label class="drop" id="drop">${icon('upload', 25)}
+const dropzone = (
+  editions = [],
+) => `<div class="actions"><select id="purpose" aria-label="Назначение"><option value="">Вложение</option><option value="before">Фото до печати</option><option value="after">Фото результата</option></select><select id="edition" aria-label="Версия"><option value="">Без версии</option>${editions.map((v) => option(v.id, 'Версия ' + v.number + (v.approved ? ' ✓' : ''))).join('')}</select><label class="camera">Сделать фото<input type="file" id="camera" accept="image/*" capture="environment" hidden></label></div><label class="drop" id="drop">${icon('upload', 25)}
   <b>Выбрать или перетащить файлы</b><small>Можно вставить скриншот из буфера · до ${size(state.me.file_limit)} на файл</small>
   <input id="picker" type="file" multiple></label><div id="queue"></div>`
 
-function upload(jid, file) {
+function upload(jid, file, params) {
   return new Promise((resolve, reject) => {
     const ajax = new XMLHttpRequest()
-    ajax.open('PUT', `/api/jobs/${jid}/files?name=${encodeURIComponent(file.name)}`)
+    ajax.open('PUT', `/api/jobs/${jid}/files?name=${encodeURIComponent(file.name)}&${params}`)
     ajax.setRequestHeader('X-PrintCRM', '1')
     ajax.upload.onprogress = (e) => {
       if (e.lengthComputable) $('#uploading progress').value = (e.loaded / e.total) * 100
@@ -142,7 +152,7 @@ function fileQueue() {
     }
     redraw()
   }
-  $('#picker').onchange = (e) => {
+  $('#camera').onchange = $('#picker').onchange = (e) => {
     add(e.target.files)
     e.target.value = ''
   }
@@ -165,7 +175,12 @@ function fileQueue() {
   redraw()
   return files
 }
-async function send(jid, files, refresh) {
+async function send(
+  jid,
+  files,
+  refresh,
+  params = new URLSearchParams({ purpose: $('#purpose')?.value || '', edition: $('#edition')?.value || '' }),
+) {
   if (!files.length) return
   const pending = [...files]
   modal.oncancel = (e) => e.preventDefault()
@@ -177,7 +192,7 @@ async function send(jid, files, refresh) {
     $('#uploading p').textContent = `${i + 1} / ${files.length} · ${f.name}`
     $('#uploading progress').value = 0
     try {
-      await upload(jid, f)
+      await upload(jid, f, params)
       pending.shift()
     } catch (err) {
       dialog(
@@ -187,7 +202,7 @@ async function send(jid, files, refresh) {
       ${btn('retry', 'upload', 'Повторить загрузку', 'primary')}${btn('skip', '', 'Открыть карточку')}</section>`,
       )
       on('#retry', async () => {
-        if ((await send(jid, pending, refresh)) !== false) {
+        if ((await send(jid, pending, refresh, params)) !== false) {
           await refresh()
           await detail(jid, refresh)
         }
@@ -221,13 +236,18 @@ export async function detail(id, refresh) {
     ${datum('Дата в плане', date(j.planned))}${datum('Дата печати', date(j.printed))}</section>
     <section class="place">${icon('pin', 22)}<div><small>${esc(projectPath(s.project_id))}</small><h3>${esc(s.name)}</h3>${address(s)}<p>${esc(j.location)}</p></div></section>
     ${j.description ? `<p class="notes">${esc(j.description)}</p>` : ''}
+    ${state.share ? '' : versions(j)}
     ${j.plan.length ? `<section><h3>Схема помещения</h3><button class="planPreview" id="viewPlan">${planSvg(j.plan)}</button></section>` : ''}
     <section><h3>${state.share && !state.attachments ? 'Вложения закрыты' : 'Вложения · ' + j.files.length}</h3>${j.files.map((f) => attachment(f, allowed('delete'))).join('')}</section>
-    ${allowed('upload') ? dropzone() + btn('send', 'upload', 'Загрузить выбранные файлы') : ''}
+    ${allowed('upload') ? dropzone(j.editions) + btn('send', 'upload', 'Загрузить выбранные файлы') : ''}
     </div><footer>${allowed('delete') ? small('delJob', 'delete', 'Удалить рисунок') : ''}<span class="spacer"></span>
     ${allowed('edit') ? btn('editJob', 'edit', 'Изменить') + (!j.printed ? btn('finish', 'check', 'Напечатано', 'primary') : '') : btn('cancel', '', 'Закрыть')}</footer>`,
     true,
   )
+  if (!state.share) {
+    jobTools(j, () => detail(id, refresh), refresh)
+    on('#building', () => building(s, refresh, j.id))
+  }
   const queue = fileQueue()
   on('#cancel', () => modal.close())
   on('#viewPlan', () => {
@@ -268,7 +288,7 @@ export async function detail(id, refresh) {
     })
   })
   on('#delJob', async () => {
-    if (!confirm('Удалить рисунок «' + j.title + '» со всеми вложениями? Это действие необратимо.')) return
+    if (!confirm('Удалить рисунок «' + j.title + '» со всеми вложениями? Запись попадёт в корзину.')) return
     await api('jobs/' + id, 'DELETE', { version: j.version })
     modal.close()
     await refresh()
@@ -306,7 +326,9 @@ export function jobForm(j, refresh) {
     <label>Объект<select name="site_id" required>${sitesIn(pid)}</select></label>
     <fieldset id="newSite" class="soft stack">${siteInputs()}</fieldset>
     ${input('Расположение на объекте', 'location', j.location, 'maxlength="350" placeholder="Этаж, помещение, стена"')}
-    <div class="pair"><label>Статус<select name="status">${option('planned', 'В плане', j.printed ? '' : 'planned')}${option('printed', 'Напечатано', j.printed ? 'printed' : '')}</select></label>
+    <div class="pair"><label>Статус<select name="status">${Object.entries(stages)
+      .map(([v, label]) => option(v, label, j.stage))
+      .join('')}</select></label>
     ${input('Дата в плане', 'planned', j.id ? j.planned : today(), 'type="date"')}</div>
     ${input('Дата печати', 'printed', j.printed || today(), 'type="date" required')}
     <div class="dimensions">${input('Ширина', 'width', j.width_mm, dim + ' placeholder="150"')}<span>×</span>${input('Высота', 'height', j.height_mm, dim + ' placeholder="100"')}
@@ -319,8 +341,8 @@ export function jobForm(j, refresh) {
       .join('')}</select></label></div>
     <div class="areaBox soft">${input('Площадь, м²', 'area', j.area, dim.replace('0.001', '0.000001'))}${check('manual', 'Указать вручную', j.manual)}</div>
     ${description(j.description)}
-    <section id="scheme"></section>
-    ${can('upload') ? dropzone() : ''}
+    ${prep(j)}<section id="scheme"></section>
+    ${can('upload') ? dropzone(j.editions) : ''}
     </div>${footer(j.id ? 'Сохранить' : 'Добавить рисунок')}</form>`,
     true,
   )
@@ -373,6 +395,8 @@ export function jobForm(j, refresh) {
     const mm = (v) => Math.round(Number(v) * factor)
     const data = {
       title: d.title,
+      stage: d.status,
+      ...passportData(d),
       location: d.location,
       description: d.description,
       version: j.version,

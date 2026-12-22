@@ -6,6 +6,7 @@ from flask import Blueprint, abort, g
 
 from .access import check_project, descendants, project_list, project_roles
 from .db import body, boolean, check_version, existing, field, one, rows, transaction
+from .records import log, stash
 
 api = Blueprint("projects", __name__, url_prefix="/api")
 
@@ -63,19 +64,20 @@ def save_project(pid=None):
                   VALUES(?,?,?,?,?,?)""",
                 (name, note, parent, g.user["id"], now, now),
             ).lastrowid
+        log("projects", pid, "Изменены данные проекта" if old else "Проект создан")
     return {"id": pid}
 
 
 @api.delete("/projects/<int:pid>")
 def delete_project(pid):
-    with transaction() as conn:
+    with transaction():
         check_project(pid, owner=True)
         check_version(existing("projects", pid), body())
         if one("SELECT 1 FROM projects WHERE parent_id=?", pid) or one(
             "SELECT 1 FROM sites WHERE project_id=?", pid
         ):
             abort(409, "Сначала перенесите или удалите вложенные проекты и объекты")
-        conn.execute("DELETE FROM projects WHERE id=?", (pid,))
+        stash("projects", pid)
     return {"ok": True}
 
 

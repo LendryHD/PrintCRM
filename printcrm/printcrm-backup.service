@@ -1,0 +1,27 @@
+[Unit]
+Description=PrintCRM encrypted database backup
+After=network.target
+
+[Service]
+Type=oneshot
+User=printcrm
+Group=printcrm
+WorkingDirectory=/opt/printcrm/current
+Environment=PRINTCRM_DATA=/var/lib/printcrm
+Environment=PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=/etc/printcrm.env
+ExecStart=/opt/printcrm/current/venv/bin/python -m printcrm backup
+TimeoutStartSec=30min
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/printcrm

@@ -1,3 +1,4 @@
+import { toolsFor } from './production.js'
 import {
   $,
   $$,
@@ -39,16 +40,17 @@ let activeTab = 'all',
   query = ''
 
 function player(f, src) {
-  return `<div class="movie"><video controls playsinline preload="metadata" src="${src}?preview=1" aria-label="${esc(f.name)}"></video>
+  return `<div class="movie"><video controls ${state.readonlyFiles ? 'controlslist="nodownload"' : ''} playsinline preload="metadata" src="${src}?preview=1" aria-label="${esc(f.name)}"></video>
     <div class="videoBar"><button type="button" data-seek="-10">−10 с</button><button type="button" data-seek="10">+10 с</button>
     <select aria-label="Скорость воспроизведения">${[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((rate) => `<option value="${rate}" ${rate === 1 ? 'selected' : ''}>${rate}×</option>`).join('')}</select>
-    <a download href="${src}" title="Скачать видео">${icon('download')} ${size(f.size)}</a></div></div>`
+    ${state.readonlyFiles ? '' : `<a download href="${src}" title="Скачать видео">${icon('download')} ${size(f.size)}</a>`}</div></div>`
 }
 function media(f) {
   const src = fileUrl(f.id)
   if (f.mime?.startsWith('video/')) return player(f, src)
   if (f.mime?.startsWith('image/'))
     return `<a href="${src}?preview=1" rel="noopener" target="_blank"><img loading="lazy" src="${src}?preview=1" alt="${esc(f.name)}"></a>`
+  if (state.readonlyFiles) return `<span>${esc(f.name)} · скачивание закрыто</span>`
   return `<a class="docItem" href="${src}" download>${icon('attach', 24)}<div class="grow"><b>${esc(f.name)}</b><small>${size(f.size)}</small></div>${icon('download')}</a>`
 }
 function blockHTML(b, files) {
@@ -105,11 +107,12 @@ export function publicPost(post) {
   players(app)
 }
 
-async function viewPost(id) {
+export async function viewPost(id) {
   const post = await api('posts/' + id)
   dialog(
     kinds[post.kind],
     article(post) +
+      '<div id="postTools" class="pad"></div>' +
       (post.mine
         ? `<footer>${small('removePost', 'delete', 'Удалить публикацию')}<span class="spacer"></span>
     ${btn('sharePost', 'link', 'Поделиться')}${btn('editPost', 'edit', 'Изменить', 'primary')}</footer>`
@@ -122,6 +125,7 @@ async function viewPost(id) {
     modal.onclose = null
   }
   players(modal)
+  toolsFor('#postTools', 'posts', id)
   on('#sharePost', () => postSharing(post, postsPage))
   on('#editPost', () => compose(post))
   on('#removePost', async () => {

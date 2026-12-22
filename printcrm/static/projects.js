@@ -103,11 +103,15 @@ async function linkPanel(kind, id, refresh) {
       ${
         project
           ? `<div class="checks soft">${check('subtree', 'Включить все вложенные проекты, в том числе будущие', link.subtree)}
-        ${check('attachments', 'Разрешить просмотр и скачивание вложений', link.attachments)}</div>`
+        ${check('attachments', 'Разрешить просмотр вложений', link.attachments)}</div>`
           : ''
       }
+      <div class="pair"><label>${link.protected ? 'Заменить пароль' : 'Пароль, от 12 символов'}<input type="password" id="linkPwd" autocomplete="new-password" placeholder="${link.protected ? 'Установлен' : 'Необязательно'}"></label><label>Доступ до конца дня<input id="linkExpiry" type="date" value="${esc(link.expires)}"></label></div>
+      ${link.protected ? check('clearPass', 'Снять пароль', false) : ''}
+      ${check('download', 'Разрешить скачивание оригиналов', link.download !== false)}
+      <small>Без скачивания доступны превью фото и просмотр видео. Видео и снимки экрана могут быть скопированы.</small>
       <div class="actions">${link.enabled ? btn('revoke', 'lock', 'Закрыть доступ', 'danger') + btn('rotate', '', 'Новая ссылка') : ''}
-      ${!link.enabled || project ? btn('shareSave', 'link', link.enabled ? 'Сохранить настройки' : 'Создать ссылку', 'primary') : ''}</div>`
+      ${btn('shareSave', 'link', link.enabled ? 'Сохранить настройки' : 'Создать ссылку', 'primary')}</div>`
     on('#copy', async () => {
       try {
         await navigator.clipboard.writeText(url)
@@ -125,6 +129,10 @@ async function linkPanel(kind, id, refresh) {
       link = await api(route, mode === 'revoke' ? 'DELETE' : 'PUT', {
         subtree: !!$('[name=subtree]', mount)?.checked,
         attachments: !!$('[name=attachments]', mount)?.checked,
+        password: $('#linkPwd').value,
+        expires: $('#linkExpiry').value,
+        clear_password: !!$('[name=clearPass]', mount)?.checked,
+        download: $('[name=download]', mount).checked,
         rotate: mode === 'rotate',
       })
       render()

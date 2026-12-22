@@ -1,3 +1,9 @@
+import { dashboard, calendar, inventory, collection } from './operations.js'
+import { viewPost } from './posts.js'
+import { toolsFor } from './production.js'
+import { documents } from './documents.js'
+import { initDevice, devicePage, saveOffline, offlineStart } from './device.js'
+import { building } from './building.js'
 import {
   $,
   $$,
@@ -36,6 +42,12 @@ import { address, detail, dimensions, jobForm, siteForm } from './jobs.js'
 import { exportDialog, pageActions, excelSettings } from './export.js'
 
 const pages = {
+  dashboard: ['grid', 'Обзор'],
+  calendar: ['date', 'Календарь'],
+  inventory: ['list', 'Склад'],
+  documents: ['note', 'PDF-документы'],
+  collection: ['folder', 'Избранное и корзина'],
+  device: ['shield', 'Приложение'],
   jobs: ['jobs', 'Рисунки'],
   sites: ['sites', 'Объекты'],
   projects: ['folder', 'Проекты'],
@@ -50,11 +62,12 @@ function shell() {
   const nav = (k) => `<button data-page="${k}">${icon(pages[k][0], 20)}${pages[k][1]}</button>`
   app.innerHTML = `<div class="top">${small('menu', 'menu', 'Открыть меню')}${brand}${small('account', 'user', 'Профиль')}</div>
     <div id="shade"></div>
-    <aside>${brand}<nav><div class="group">Рабочее пространство</div>${nav('jobs')}${nav('sites')}${nav('projects')}<div class="group">Публикации</div>${nav('notes')}${nav('manuals')}
+    <aside>${brand}<nav><div class="group">Рабочее пространство</div>${nav('dashboard')}${nav('jobs')}${nav('sites')}${nav('projects')}${nav('calendar')}${nav('inventory')}${nav('documents')}${nav('collection')}${nav('device')}<div class="group">Публикации</div>${nav('notes')}${nav('manuals')}
     ${can('admin') ? `<div class="group">Управление</div>${nav('users')}${nav('storage')}${nav('excel')}` : ''}</nav>
     <div class="account"><button id="profile"><span class="avatar">${esc(m.name[0].toUpperCase())}</span>
     <span class="grow"><b>${esc(m.name)}</b><small>${roles[m.role]}</small></span></button>${small('logout', 'exit', 'Выйти')}</div></aside>
-    <main id="main"></main>`
+    <main id="main"></main><div class="bottom">${nav('jobs')}${nav('sites')}${nav('projects')}${nav('calendar')}${small('more', 'menu', 'Ещё')}</div>`
+  on('#more', () => app.classList.add('open'))
   on('#menu', () => app.classList.add('open'))
   on('#shade', () => app.classList.remove('open'))
   on('#profile', profile)
@@ -83,7 +96,8 @@ async function navigate(page) {
   await refresh()
 }
 async function refresh() {
-  const [board, access] = await Promise.all([api('board'), api('projects')])
+  const [board, access, favorites] = await Promise.all([api('board'), api('projects'), api('favorites')])
+  state.favorites = favorites
   Object.assign(state, access, { allJobs: board.jobs, allSites: board.sites })
   const notice = $('[data-page=projects]')
   if (notice)
@@ -92,7 +106,30 @@ async function refresh() {
       'Проекты' +
       (state.invites.length ? `<span class="inviteCount">${state.invites.length}</span>` : '')
   if (state.project && state.project !== 'common' && !projectBy(state.project)) state.project = ''
+  if (state.page === 'dashboard') return dashboard(openRecord)
+  if (state.page === 'calendar') return calendar(openRecord)
+  if (state.page === 'inventory') return inventory()
+  if (state.page === 'documents') return documents()
+  if (state.page === 'collection') return collection(openRecord, refresh)
+  if (state.page === 'device') return devicePage(refresh)
   renderScope()
+}
+async function openRecord(route) {
+  const parts = /^(jobs|sites|projects|posts)-(\d+)$/.exec(route)
+  if (!parts) return
+  const [, kind, n] = parts,
+    id = +n
+  if (kind === 'jobs') return detail(id, refresh)
+  if (kind === 'posts') return viewPost(id)
+  if (kind === 'sites') {
+    const site = state.allSites.find((s) => s.id === id)
+    if (!site) throw Error('Объект недоступен')
+    return building(site, refresh)
+  }
+  if (!projectBy(id)) throw Error('Проект недоступен')
+  clearFilters()
+  state.project = id
+  await navigate('jobs')
 }
 function renderScope() {
   state.sites = state.allSites.filter((s) => below(s.project_id, state.project))
@@ -125,7 +162,7 @@ function projectBar() {
     <select id="scope" aria-label="Проект">${opts}${state.projects.map((row) => option(row.id, projectPath(row.id), state.project)).join('')}</select>
     ${p?.role === 'owner' ? btn('manageAccess', 'users', 'Доступ') : p?.role === 'viewer' ? '<span class="badge mute">Просмотр</span>' : ''}
     ${state.share ? btn('guestToggle', state.page === 'sites' ? 'jobs' : 'sites', state.page === 'sites' ? 'Рисунки' : 'Объекты') : ''}
-    </div>${p?.description ? `<p class="notes">${esc(p.description)}</p>` : ''}</section>`
+    </div>${p && !state.share ? `<div class="actions projectFiles"><a href="/api/projects/${p.id}/archive" download>↓ Все файлы · ZIP</a>${btn('offlineProject', 'download', 'Сохранить офлайн')}${btn('projectMenu', 'folder', 'Ещё')}</div><div id="projectTools" hidden></div>` : ''}${p?.description ? `<p class="notes">${esc(p.description)}</p>` : ''}</section>`
 }
 function bindScope() {
   const el = $('#scope')
@@ -135,6 +172,12 @@ function bindScope() {
       clearFilters()
       renderScope()
     }
+  on('#offlineProject', () => saveOffline(projectBy(state.project)))
+  on('#projectMenu', () => {
+    const el = $('#projectTools')
+    el.hidden = !el.hidden
+    toolsFor('#projectTools', 'projects', +state.project)
+  })
   on('#manageAccess', () => projectSharing(projectBy(state.project), refresh))
   on('#guestToggle', () => {
     clearFilters()
@@ -287,6 +330,7 @@ function renderSites() {
       ${canHere('edit', s.project_id) ? small('site' + s.id, 'edit', 'Изменить объект') : canHere('delete', s.project_id) ? small('deleteSite' + s.id, 'delete', 'Удалить объект') : ''}</div>
       <h2>${esc(s.name)}</h2><small>${esc(projectPath(s.project_id))}</small>${address(s)}<p class="notes">${esc(s.description)}</p>
       <div class="siteStats"><b>${jobs.length} рис. · ${area(total(jobs))}</b><small>В плане: ${jobs.filter((j) => !j.printed).length}</small></div>
+      ${state.share ? '' : btn('building' + s.id, 'plan', 'План здания · 2D / 3D')}
       <button data-site="${s.id}">Рисунки объекта ${icon('next')}</button></article>`
           })
           .join('')}</section>`
@@ -294,6 +338,7 @@ function renderSites() {
   bindScope()
   on('#export', () => exportDialog())
   for (const el of ['#addSite', '#start']) on(el, () => siteForm({}, refresh))
+  state.sites.forEach((s) => on('#building' + s.id, () => building(s, refresh)))
   state.sites.forEach((s) => on('#site' + s.id, () => siteForm(s, refresh)))
   state.sites.forEach((s) =>
     on('#deleteSite' + s.id, async () => {
@@ -317,7 +362,22 @@ function renderSites() {
 }
 async function boot() {
   if (state.share) {
-    const data = await api('data')
+    let data
+    try {
+      data = await api('data')
+    } catch (e) {
+      if (e.status !== 401) throw e
+      app.innerHTML = `<main class="loading"><form class="stack panel pad">${brand}<h2>Защищённая ссылка</h2><label>Пароль<input type="password" required autocomplete="current-password"></label><button class="primary" type="submit">Открыть</button></form></main>`
+      return on(
+        'form',
+        async () => {
+          await api('unlock', 'POST', { password: $('form input').value })
+          await boot()
+        },
+        'submit',
+      )
+    }
+    state.readonlyFiles = !data.download
     if (data.post) return publicPost(data.post)
     Object.assign(state, {
       allJobs: data.jobs,
@@ -334,11 +394,15 @@ async function boot() {
     state.me = await api('me')
   } catch (e) {
     if (e.status === 401) return login()
+    if (!e.status && (await offlineStart())) return
     throw e
   }
   if (gate()) return
   shell()
   await navigate('jobs')
+  await initDevice(refresh)
+  if (location.hash) await run(() => openRecord(location.hash.slice(1)))()
+  window.onhashchange = run(() => openRecord(location.hash.slice(1)))
 }
 boot().catch((err) => {
   app.innerHTML = `<div class="loading">${esc(err.message)} ${btn('reload', '', 'Повторить')}</div>`

@@ -161,7 +161,13 @@ def job_line(j, path):
     return dict(
         j,
         path=path,
-        status="Напечатано" if j["printed"] else "В плане",
+        status={
+            "printed": "Напечатано",
+            "planned": "В плане",
+            "reprint": "Перепечатка",
+            "progress": "В работе",
+            "approval": "Согласование",
+        }[j["stage"]],
         planned=excel_day(j["planned"]),
         printed=excel_day(j["printed"]),
         method="Вручную" if j["manual"] else "По размерам",

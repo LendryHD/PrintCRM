@@ -10,6 +10,7 @@ from flask import Blueprint, abort, g
 from .access import check_post
 from .db import body, boolean, check_version, existing, field, rows, transaction
 from .files import collect, discard
+from .records import log, stash
 
 api = Blueprint("posts", __name__, url_prefix="/api")
 
@@ -152,6 +153,7 @@ def save(pid=None):
             if f["id"] not in files:
                 discard("id", f["id"])
         conn.executemany("UPDATE files SET post_id=? WHERE id=?", [(pid, fid) for fid in files])
+        log("posts", pid, "Публикация изменена" if old else "Публикация создана")
     if old:
         collect()
     return {"id": pid}
@@ -159,9 +161,8 @@ def save(pid=None):
 
 @api.delete("/posts/<int:pid>")
 def delete(pid):
-    with transaction() as conn:
+    with transaction():
         check_version(check_post(pid, write=True), body())
-        discard("post_id", pid)
-        conn.execute("DELETE FROM posts WHERE id=?", (pid,))
+        stash("posts", pid)
     collect()
     return {"ok": True}

@@ -1,10 +1,26 @@
+import json
 import os
+from io import BytesIO
 from pathlib import Path
 
-from flask import Flask, abort, jsonify, request
+from flask import Flask, Response, abort, jsonify, request
 from werkzeug.exceptions import HTTPException
 
-from . import auth, export, files, posts, projects, sharing, work
+from . import (
+    assets,
+    auth,
+    backup,
+    building,
+    documents,
+    export,
+    files,
+    operations,
+    posts,
+    projects,
+    records,
+    sharing,
+    work,
+)
 from .db import close_db, db, one
 
 
@@ -25,12 +41,59 @@ def create_app(config=None):
     app.register_blueprint(auth.api)
     app.register_blueprint(files.api)
     app.register_blueprint(work.api)
-    for module in (projects, posts, sharing, export):
+    for module in (
+        projects,
+        posts,
+        sharing,
+        export,
+        records,
+        assets,
+        building,
+        operations,
+        backup,
+        documents,
+    ):
         app.register_blueprint(module.api)
 
     @app.get("/")
     def index():
         return app.send_static_file("index.html")
+
+    @app.get("/sw.js")
+    def worker():
+        static = Path(app.static_folder)
+        assets = ["/", "/icon/192.png", "/icon/512.png"] + [
+            "/static/" + item.name
+            for item in sorted(static.iterdir())
+            if item.suffix in (".js", ".css", ".svg", ".webmanifest") and item.name != "worker.js"
+        ]
+        prefix = (
+            "const cacheName="
+            + json.dumps("printcrm-shell-" + revision)
+            + ",shell="
+            + json.dumps(assets)
+            + ";\n"
+        )
+        return Response(
+            prefix + (static / "worker.js").read_text(encoding="utf-8"), mimetype="text/javascript"
+        )
+
+    @app.get("/icon/<int:size>.png")
+    def icon(size):
+        from PIL import Image, ImageDraw
+
+        if size not in (192, 512):
+            abort(404)
+        image = Image.new("RGB", (640, 640), "#4266ff")
+        draw = ImageDraw.Draw(image)
+        draw.line([(175, 460), (175, 175), (378, 175)], fill="white", width=52)
+        draw.arc((278, 149, 500, 389), -90, 90, fill="white", width=52)
+        draw.line([(388, 363), (275, 363), (275, 460)], fill="white", width=52)
+        draw.line([(275, 266), (393, 266)], fill="#90fbe0", width=45)
+        draw.ellipse((355, 425, 415, 485), fill="#90fbe0")
+        out = BytesIO()
+        image.resize((size, size), Image.Resampling.LANCZOS).save(out, format="PNG")
+        return Response(out.getvalue(), mimetype="image/png")
 
     @app.get("/health")
     def health():
@@ -45,6 +108,10 @@ def create_app(config=None):
             "work",
             "sharing",
             "files",
+            "records",
+            "assets",
+            "building",
+            "operations",
         ):
             db().execute("BEGIN")
         if request.path.startswith("/api/"):

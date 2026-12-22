@@ -10,7 +10,8 @@ from flask import Blueprint, abort, g
 from .access import check_project, check_transfer, job_project, project_roles
 from .auth import require
 from .db import body, boolean, check_version, db, existing, field, rows, transaction
-from .files import attachments, collect, discard
+from .files import attachments
+from .records import log, stash
 
 api = Blueprint("work", __name__, url_prefix="/api")
 
@@ -58,6 +59,13 @@ def validate_plan(plan):
             item["flip"] = True
         if kind == "label":
             item["text"] = field(shape, "text", 60, True)
+        if kind == "wall":
+            for key in ("length", "height"):
+                v = shape.get(key)
+                if v is not None:
+                    if type(v) is not int or not 1 <= v <= 1000000:
+                        abort(400, "Проверьте размер стены в мм")
+                    item[key] = v
         result.append(item)
     return json.dumps(result, ensure_ascii=False, separators=(",", ":"))
 
@@ -89,10 +97,16 @@ def scoped_board(ids, common=False, files=True):
         if files
         else "0 AS file_count,NULL AS preview"
     )
+    staff = (
+        """COALESCE(NULLIF(json_extract(j.passport,'$.operator'),''),(SELECT name FROM users WHERE id=COALESCE(j.worker,j.author)), '') AS staff,
+        json_extract(j.passport,'$.minutes') AS minutes,"""
+        if common
+        else ""
+    )
     jobs = rows(
         f"""SELECT j.id, j.title, j.description, j.location, j.site_id, j.planned, j.printed,
               j.width_mm, j.height_mm, j.area, j.manual, j.version, j.plan!='[]' AS has_plan,
-              {media} FROM jobs j JOIN sites s ON j.site_id=s.id WHERE {scope}
+              j.stage,{staff}{media} FROM jobs j JOIN sites s ON j.site_id=s.id WHERE {scope}
               ORDER BY j.printed IS NOT NULL, CASE WHEN j.printed IS NULL THEN j.planned END,
               j.printed DESC, j.id DESC""",
         *ids,
@@ -135,6 +149,7 @@ def save_site(sid=None):
             )
         else:
             sid = insert_site(data)
+        log("sites", sid, "Обновлены данные объекта" if "version" in data else "Объект создан")
     return {"id": sid}
 
 
@@ -147,14 +162,25 @@ def remove_site(sid):
         check_version(site, body())
         if conn.execute("SELECT id FROM jobs WHERE site_id=?", (sid,)).fetchone():
             abort(409, "Сначала перенесите или удалите рисунки объекта")
-        conn.execute("DELETE FROM sites WHERE id=?", (sid,))
+        stash("sites", sid)
     return {"ok": True}
 
 
 @api.get("/jobs/<int:jid>")
 def detail(jid):
     job_project(jid)
-    return job_detail(jid)
+    job = job_detail(jid)
+    job["comments"] = rows(
+        "SELECT c.content,c.created,u.name FROM comments c JOIN users u ON u.id=c.author WHERE job_id=? ORDER BY c.id",
+        jid,
+    )
+    job["editions"] = rows(
+        "SELECT e.*,u.name FROM editions e JOIN users u ON u.id=e.author WHERE job_id=? ORDER BY number DESC",
+        jid,
+    )
+    for k in ("passport", "checklist"):
+        job[k] = json.loads(job[k])
+    return job
 
 
 def job_detail(jid, files=True):
@@ -193,6 +219,7 @@ def save_job(jid=None):
         int(time.time()),
     )
     with transaction() as conn:
+        prior = existing("jobs", jid) if jid is not None else None
         if jid is not None:
             old = job_project(jid, write=True)
             check_version(existing("jobs", jid), data)
@@ -217,16 +244,79 @@ def save_job(jid=None):
                                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (*values, sid, g.user["id"]),
             ).lastrowid
+        previous = prior["stage"] if prior else "planned"
+        stage = "printed" if printed else data.get("stage", previous)
+        if not printed and stage == "printed":
+            stage = "planned"
+        if stage not in ("planned", "printed", "approval", "progress", "reprint"):
+            abort(400, "Проверьте статус")
+        passport = data.get("passport", json.loads(prior["passport"]) if prior else {})
+        if not isinstance(passport, dict):
+            abort(400)
+        passport = {
+            key: field(passport, key, 200)
+            for key in (
+                "printer",
+                "dpi",
+                "passes",
+                "profile",
+                "mode",
+                "white",
+                "uv",
+                "surface",
+                "color",
+                "height",
+                "minutes",
+                "operator",
+            )
+        }
+        for key in ("height", "minutes", "passes"):
+            val = passport[key]
+            if val and (not val.isdecimal() or int(val) > 1000000):
+                abort(400, "Проверьте высоту, время и PASS")
+        checklist = data.get("checklist", json.loads(prior["checklist"]) if prior else [])
+        if (
+            not isinstance(checklist, list)
+            or len(checklist) > 20
+            or any(type(v) is not bool for v in checklist)
+        ):
+            abort(400)
+        worker = g.user["id"] if printed and previous != "printed" else (prior["worker"] if prior else None)
+        conn.execute(
+            "UPDATE jobs SET stage=?,passport=?,checklist=?,worker=? WHERE id=?",
+            (stage, json.dumps(passport, ensure_ascii=False), json.dumps(checklist), worker, jid),
+        )
+        if prior and prior["site_id"] != sid:
+            conn.execute("DELETE FROM pins WHERE job_id=?", (jid,))
+        if prior:
+            updated = existing("jobs", jid)
+            labels = {
+                "title": "название",
+                "description": "описание",
+                "location": "место",
+                "planned": "план",
+                "printed": "дата печати",
+                "width_mm": "ширина",
+                "height_mm": "высота",
+                "area": "площадь",
+                "plan": "схема",
+                "site_id": "объект",
+                "stage": "статус",
+                "passport": "паспорт",
+                "checklist": "подготовка",
+            }
+            changes = ", ".join(v for k, v in labels.items() if prior[k] != updated[k])
+            log("jobs", jid, "Изменено: " + changes if changes else "Сохранено")
+        else:
+            log("jobs", jid, "Рисунок создан")
     return {"id": jid}
 
 
 @api.delete("/jobs/<int:jid>")
 def remove_job(jid):
     require("delete")
-    with transaction() as conn:
+    with transaction():
         job_project(jid, write=True)
         check_version(existing("jobs", jid), body())
-        discard("job_id", jid)
-        conn.execute("DELETE FROM jobs WHERE id=?", (jid,))
-    collect()
+        stash("jobs", jid)
     return {"ok": True}

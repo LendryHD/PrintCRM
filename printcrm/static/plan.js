@@ -125,8 +125,8 @@ function straight([x, y], [a, b]) {
   return Math.abs(a - x) >= Math.abs(b - y) ? [a, y] : [x, b]
 }
 
-export function editPlan(initial, siteId, jobId, save) {
-  const choices = state.jobs.filter((j) => j.has_plan && j.site_id === siteId && j.id !== jobId)
+export function editPlan(initial, siteId, jobId, save, floor = null) {
+  const choices = state.allJobs.filter((j) => j.has_plan && j.site_id === siteId && j.id !== jobId)
   let shapes = structuredClone(initial),
     past = [],
     future = [],
@@ -134,6 +134,7 @@ export function editPlan(initial, siteId, jobId, save) {
     selected = -1,
     drag = null
   const controls = Object.entries(tools)
+    .filter(([k]) => !floor || k !== 'pin')
     .map(
       ([k, [name, key]]) =>
         `<button type="button" id="tool-${k}" title="${name} (${key})" aria-keyshortcuts="${key}">${icon(k === 'pen' ? 'edit' : k)}${name}<kbd>${key}</kbd></button>`,
@@ -153,7 +154,7 @@ export function editPlan(initial, siteId, jobId, save) {
         <div class="tip"><span id="tip"></span><input aria-label="Текст подписи" maxlength="60" placeholder="Например, вход" id="caption" hidden></div>
         ${planSvg(shapes, 'editorDots')}
         <div class="line editStrip">
-          <small id="pinStatus"></small><span class="spacer"></span>
+          <button type="button" id="wallSize" hidden>Размеры стены</button><small id="pinStatus"></small><span class="spacer"></span>
           ${small('flipDoor', 'flip', 'Сменить сторону открывания (F)')}
           ${small('reverse', 'reverse', 'Обратить направление (X)')}
           ${small('duplicate', 'copy', 'Дублировать (Ctrl + D)')}
@@ -167,6 +168,24 @@ export function editPlan(initial, siteId, jobId, save) {
     svg = $('.plan', root),
     group = $('.strokes', svg),
     handles = $('.handles', svg)
+  if (floor?.image) {
+    const bg = document.createElementNS(svg.namespaceURI, 'image')
+    bg.setAttribute('href', '/api/floors/' + floor.id + '/image')
+    bg.setAttribute('width', 800)
+    bg.setAttribute('height', 480)
+    bg.setAttribute('opacity', 0.65)
+    svg.insertBefore(bg, group)
+  }
+  $('#wallSize').onclick = () => {
+    let shape = shapes[selected]
+    const length = prompt('Длина стены, мм', shape.length || '')
+    if (length === null) return
+    const height = prompt('Высота стены, мм', shape.height || '')
+    if (height === null) return
+    if ([length, height].some((v) => v && (!Number.isInteger(+v) || +v < 1 || +v > 1000000)))
+      return toast('Укажите размеры в миллиметрах', true)
+    replace({ ...shape, length: +length || undefined, height: +height || undefined })
+  }
   const caption = $('#caption', root)
   svg.setAttribute('tabindex', '0')
   svg.setAttribute('aria-label', 'Поле схемы помещения')
@@ -197,13 +216,19 @@ export function editPlan(initial, siteId, jobId, save) {
     $('#flipDoor').hidden = active?.kind !== 'door'
     $('#reverse').hidden = !directed.has(active?.kind)
     $('#duplicate').hidden = !active || active.kind === 'pin'
+    $('#wallSize').hidden = active?.kind !== 'wall'
+    $('#wallSize').textContent = active?.length
+      ? `${active.length} × ${active.height || '…'} мм`
+      : 'Размеры стены'
     $('#deleteShape').hidden = !active
     $('#pinStatus').textContent = active
       ? tools[active.kind][0] +
         (active.kind === 'door' ? ' · Смена открывания' : tool === 'select' ? ' · Выделено' : ' · На схеме')
       : shapes.some((s) => s.kind === 'pin')
         ? 'Место рисунка отмечено'
-        : 'Отметьте место инструментом «Рисунок»'
+        : floor
+          ? 'Поставьте метки после сохранения этажа'
+          : 'Отметьте место инструментом «Рисунок»'
   }
   function change(next, index = -1) {
     if (next.length > 400 || next.reduce((n, s) => n + s.p.length, 0) > 16000) {
@@ -234,6 +259,7 @@ export function editPlan(initial, siteId, jobId, save) {
     paint()
   }
   function choose(k) {
+    if (floor && k === 'pin') k = 'select'
     cancelDrag()
     if (k !== 'select') selected = -1
     tool = k
@@ -276,7 +302,7 @@ export function editPlan(initial, siteId, jobId, save) {
     const s = shapes[selected]
     if (s?.kind === 'door') replace({ ...s, flip: !s.flip })
   }
-  for (const k of Object.keys(tools)) $('#tool-' + k).onclick = () => choose(k)
+  for (const k of Object.keys(tools)) if ($('#tool-' + k)) $('#tool-' + k).onclick = () => choose(k)
   $('#undo').onclick = () => history(past, future)
   $('#redo').onclick = () => history(future, past)
   $('#clear').onclick = () => {

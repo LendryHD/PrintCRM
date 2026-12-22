@@ -49,6 +49,10 @@ deploy() {
         echo 'Требуется Python 3.10 или новее (Ubuntu 22.04+).' >&2
         exit 1
     fi
+    if [[ ! -r /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf ]]; then
+        apt-get update
+        apt-get install -y --no-install-recommends fonts-dejavu-core
+    fi
     if ! id printcrm >/dev/null 2>&1; then
         useradd --system --user-group --home-dir "$data" --no-create-home --shell /usr/sbin/nologin printcrm
     fi
@@ -103,10 +107,12 @@ deploy() {
     trap rollback_printcrm ERR INT TERM
     runuser -u printcrm -- env PRINTCRM_DATA="$data" "$venv/bin/python" -B -m printcrm init
     install -m 0644 "$release/printcrm.service" "$unit"
+    install -m 0644 "$release"/printcrm/printcrm-backup.{service,timer} /etc/systemd/system/
     switch_release "$release"
     systemctl daemon-reload
     systemctl enable --now printcrm.service
     check_health "$revision"
+    systemctl enable --now printcrm-backup.timer
     trap - ERR INT TERM
     ln -sfn "$base/current/install.sh" /usr/local/sbin/printcrm-update
     if [[ -n "$previous" ]]; then

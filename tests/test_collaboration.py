@@ -406,7 +406,7 @@ class Migration(unittest.TestCase):
                   area,manual,plan,author,updated) VALUES(1,'Музыка','','','2026-12-01',1000,2000,2,0,?,1,1)""",
                   (plan,))
                 initialize()
-                self.assertEqual(one("PRAGMA user_version")[0], 3)
+                self.assertEqual(one("PRAGMA user_version")[0], 4)
                 self.assertEqual(one("SELECT extensions FROM settings")[0], "pdf,tif")
                 self.assertIsNone(one("SELECT excel_layout FROM settings")[0])
                 self.assertEqual(one("SELECT project_id FROM sites")[0], 1)
@@ -431,7 +431,7 @@ class Migration(unittest.TestCase):
                 )
                 initialize()
                 initialize()
-                self.assertEqual(one("PRAGMA user_version")[0], 3)
+                self.assertEqual(one("PRAGMA user_version")[0], 4)
                 self.assertIsNone(one("SELECT project_id FROM sites")[0])
                 self.assertEqual(one("SELECT object_key FROM files WHERE id=23")[0], "printcrm/print")
                 self.assertIsNone(one("PRAGMA foreign_key_check"))

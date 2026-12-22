@@ -159,7 +159,12 @@ def initialize():
             file.write(Fernet.generate_key())
     cipher()
     version = one("PRAGMA user_version")[0]
-    scripts = (SCHEMA, SCHEMA_2, SCHEMA_3)
+    scripts = (
+        SCHEMA,
+        SCHEMA_2,
+        SCHEMA_3,
+        Path(__file__).with_name("production.sql").read_text(encoding="utf-8"),
+    )
     if version > len(scripts):
         raise RuntimeError("Требуется более новая версия PrintCRM")
     db().execute("PRAGMA journal_mode=WAL")

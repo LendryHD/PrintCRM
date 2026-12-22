@@ -51,8 +51,21 @@ export const today = () => {
 }
 export const area = (n) => num(n) + ' м²'
 export const siteOf = (j) => state.allSites.find((s) => s.id === j.site_id) || {}
-export const badge = (j) =>
-  `<span class="badge ${j.printed ? 'green' : 'blue'}">${j.printed ? 'Напечатано' : 'В плане'}</span>`
+export const stages = {
+  planned: 'В плане',
+  approval: 'Согласование',
+  progress: 'В работе',
+  printed: 'Напечатано',
+  reprint: 'Перепечатка',
+}
+export const colors = {
+  planned: '#c9820c',
+  approval: '#8653cf',
+  progress: '#2168dc',
+  printed: '#13855f',
+  reprint: '#cc3642',
+}
+export const badge = (j) => `<span class="badge stage-${j.stage}">${stages[j.stage] || 'В плане'}</span>`
 export const fileUrl = (id) => (state.share || '/api') + '/files/' + id
 export const projectBy = (id) => state.projects.find((p) => p.id === Number(id))
 export const canHere = (permission, id) =>

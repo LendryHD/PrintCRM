@@ -182,6 +182,10 @@ class PrintCRM(AppCase):
             self.assertEqual(r.mimetype, "image/png")
         self.post(f"files/{fid}", {}, method="DELETE")
         self.post(f"jobs/{jid}", {"version": 1}, method="DELETE")
+        self.assertEqual(self.c.get(f"/api/files/{fid}").status_code, 404)
+        self.assertEqual(len(self.c.get("/api/trash").json), 2)
+        for record in self.c.get("/api/trash").json:
+            self.post("trash/" + str(record["id"]), {}, method="DELETE")
         self.assertEqual(list((self.root / "files").iterdir()), [])
 
     def test_storage_validation(self):

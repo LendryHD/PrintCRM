@@ -1,3 +1,4 @@
+import { clearDevice } from './device.js'
 import {
   $,
   $$,
@@ -39,10 +40,12 @@ const loginLayout = (body) => `<main class="login">
   <div class="sign"><section>${brand}${body}</section></div></main>`
 const logoutButton = () => btn('logout', 'exit', 'Выйти', 'ghost')
 export async function logout() {
+  await clearDevice()
   await api('logout', 'POST', {})
   location.reload()
 }
 export function login() {
+  clearDevice().catch(() => {})
   state.me = null
   modal.close()
   app.innerHTML = loginLayout(`<h1>Вход в PrintCRM</h1><p>Введите данные своей учётной записи</p>
@@ -199,7 +202,8 @@ function userForm(u = {}) {
   })
 }
 export async function storage() {
-  const s = await api('storage')
+  const s = await api('storage'),
+    backup = await api('backup')
   if (state.page !== 'storage') return
   $('#main').innerHTML =
     titleBar('Хранилище', 'Где сохранять новые вложения') +
@@ -217,7 +221,19 @@ export async function storage() {
     <small>${s.store_id ? 'Оставьте оба ключа пустыми, чтобы сохранить текущие для этого адреса и бакета. ' : ''}Перед сохранением PrintCRM запишет, прочитает и удалит тестовый объект в папке printcrm/.</small>
     </fieldset>
     ${submit('Сохранить настройки')}</form></div></section>
+    <section class="panel pad settings stack"><h2>Копирование базы в MinIO</h2><p>Ежедневно в 03:15 по времени сервера. Без файлов и ключа master.key. Храните ключ отдельно.</p>
+    <small>${backup.backup_store ? esc(backup.endpoint) + ' / ' + esc(backup.bucket) + ' · ' + (backup.last_backup ? new Date(backup.last_backup).toLocaleString('ru-RU') : 'Ожидается первая копия') : 'Выключено'}</small>
+    <div class="actions">${backup.backup_store ? btn('backupNow', 'cloud', 'Создать сейчас') : ''}${btn('enableBackup', '', '' + (backup.backup_store ? 'Выключить' : 'Включить для текущего бакета'))}</div></section>
     ${s.pending ? `<section class="panel pad settings"><p>Отложено удаление файлов: ${s.pending}</p>${btn('cleanup', 'delete', 'Повторить удаление')}</section>` : ''}`
+  on('#enableBackup', async () => {
+    await api('backup', 'PUT', { enabled: !backup.backup_store })
+    await storage()
+  })
+  on('#backupNow', async () => {
+    await api('backup', 'POST')
+    await storage()
+    toast('Копия сохранена')
+  })
   function toggle() {
     const enabled = $('[name=enabled]').checked
     $('#cloudFields').disabled = $('#cloudFields').hidden = !enabled

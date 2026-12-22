@@ -16,6 +16,7 @@ from minio.error import MinioException, S3Error
 from .access import check_file, job_project
 from .auth import authenticate, require
 from .db import body, boolean, cipher, db, existing, field, one, rows, transaction
+from .records import log, stash
 
 api = Blueprint("files", __name__, url_prefix="/api")
 REMOTE_ERRORS = (MinioException, urllib3.exceptions.HTTPError, OSError, ValueError)
@@ -23,7 +24,7 @@ REMOTE_ERRORS = (MinioException, urllib3.exceptions.HTTPError, OSError, ValueErr
 
 def attachments(jid):
     return rows(
-        """SELECT id,name,size,mime,store_id IS NOT NULL AS cloud FROM files
+        """SELECT id,name,size,mime,edition_id,purpose,store_id IS NOT NULL AS cloud FROM files
                 WHERE job_id=? ORDER BY id""",
         jid,
     )
@@ -220,12 +221,7 @@ def upload(jid=None):
     if size > request.max_content_length:
         abort(413)
     name = request.args.get("name", "").strip()
-    if (
-        not name
-        or len(name.encode()) > 255
-        or re.search(r"[\x00-\x1f\x7f/\\]", name)
-        or name in (".", "..")
-    ):
+    if not name or len(name.encode()) > 255 or re.search(r"[\x00-\x1f\x7f/\\]", name) or name in (".", ".."):
         abort(400, "Недопустимое или слишком длинное имя файла")
     store = target()
     ext = name.rpartition(".")[2].lower() if "." in name else ""
@@ -250,10 +246,19 @@ def upload(jid=None):
             require("upload")
             if jid is not None:
                 job_project(jid, write=True)
+                edition = request.args.get("edition", type=int)
+                purpose = request.args.get("purpose", "")
+                if purpose not in ("", "before", "after"):
+                    abort(400)
+                if edition is not None and existing("editions", edition)["job_id"] != jid:
+                    abort(404)
+                log("jobs", jid, "Загружен файл " + name)
+            else:
+                edition, purpose = None, ""
             mime = media_mime(stream.head)
             fid = conn.execute(
-                """INSERT INTO files(job_id,name,object_key,size,mime,store_id,uploader,created)
-                               VALUES(?,?,?,?,?,?,?,?)""",
+                """INSERT INTO files(job_id,name,object_key,size,mime,store_id,uploader,created,edition_id,purpose)
+                               VALUES(?,?,?,?,?,?,?,?,?,?)""",
                 (
                     jid,
                     name,
@@ -263,6 +268,8 @@ def upload(jid=None):
                     sid,
                     None if jid is not None else g.user["id"],
                     int(time.time()),
+                    edition,
+                    purpose,
                 ),
             ).lastrowid
     except Exception:
@@ -321,9 +328,7 @@ def serve(file):
     else:
         if not path(key).is_file():
             abort(404, "Файл отсутствует на диске")
-        response = send_file(
-            path(key), mimetype=mime, download_name=file["name"], as_attachment=not preview
-        )
+        response = send_file(path(key), mimetype=mime, download_name=file["name"], as_attachment=not preview)
     response.headers["Accept-Ranges"] = "bytes"
     response.headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
     return response
@@ -382,6 +387,9 @@ def delete(fid):
             abort(409, "Удалите блок вложения в редакторе публикации")
         if file["job_id"]:
             require("delete")
-        discard("id", fid)
+            log("jobs", file["job_id"], "Удалён файл " + file["name"])
+            stash("files", fid)
+        else:
+            discard("id", fid)
     collect()
     return {"ok": True}
