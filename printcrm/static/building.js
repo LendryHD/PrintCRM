@@ -80,11 +80,8 @@ export async function building(site, refresh, focus = 0, level = 0, three = true
   )
   modal.classList.add('building')
   const current = () => floors.find((f) => f.id === level)
-  const display = scene(
-    $('#scene'),
-    floors,
-    jobs,
-    run(async (job, pt) => {
+  const display = scene($('#scene'), floors, jobs, (job, pt) =>
+    run(async () => {
       if (placing && pt) {
         const [x, y] = pt
         if (x < 0 || y < 0 || x > 800 || y > 480) return toast('Нажмите внутри плана', true)
@@ -99,7 +96,7 @@ export async function building(site, refresh, focus = 0, level = 0, three = true
         return reopen(floor.id, false)
       }
       if (job) await detail(job.id, refresh)
-    }),
+    })(),
   )
   function list() {
     const q = $('#findPrint').value.trim().toLowerCase()
