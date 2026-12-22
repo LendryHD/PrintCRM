@@ -25,8 +25,7 @@ nav .group {
 .videoBar,
 .docItem,
 .byline,
-.articleType,
-.selection > div {
+.articleType {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -164,14 +163,6 @@ button.excel {
 }
 .projectNode .projectNode .projectNode .subtree {
   margin-left: 8px;
-}
-.selection > div {
-  gap: 8px;
-  overflow-wrap: anywhere;
-}
-.selection {
-  display: grid;
-  gap: 8px;
 }
 hr {
   margin: 3px 0;
@@ -660,5 +651,233 @@ hr {
   }
   .videoBar a .icon {
     width: 14px;
+  }
+}
+
+/* Excel reports */
+.pageActions,
+.layoutButtons > div,
+.fieldBox .line > div,
+.reportInfo,
+.sheetSwitch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pageActions {
+  flex-shrink: 0;
+}
+.pageActions button.excel {
+  min-height: 45px;
+  color: #096342;
+  background: #e4f7ed;
+  border-color: #a9dfc8;
+}
+.pageActions .excel:hover {
+  background: #d2f3e3;
+  border-color: #68c49e;
+}
+#xlsx .stack {
+  gap: 13px;
+}
+#xlsx .search,
+.exportModes {
+  order: 0;
+  width: 100%;
+  flex: none;
+}
+.exportModes button {
+  flex: 1;
+}
+#reportRows {
+  max-height: 31dvh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+#reportRows label,
+#reportRows > p {
+  padding: 11px 14px;
+}
+#reportRows label + label {
+  border-top: 1px solid var(--line);
+}
+#reportRows label:hover,
+.columnChoices label:hover {
+  background: #f2f6fd;
+}
+#reportRows span {
+  min-width: 0;
+}
+#reportRows small {
+  font-size: 12px;
+  margin-top: 3px;
+}
+.reportCount {
+  font-size: 13px;
+  color: var(--muted);
+}
+.reportCount label {
+  color: var(--ink);
+}
+.reportInfo {
+  background: #eef7f4;
+  padding: 12px 14px;
+  color: #0b6f53;
+  border-radius: 12px;
+  flex-wrap: wrap;
+}
+.reportInfo small {
+  font-size: 12px;
+  margin-top: 3px;
+  color: #466d62;
+}
+.reportInfo button,
+.layoutButtons button,
+.fieldBox button {
+  min-height: 34px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.settingsExcel {
+  max-width: 900px;
+}
+.settingsExcel > p {
+  line-height: 1.6;
+}
+.layoutButtons,
+.saveLayout,
+.fieldBox > .line {
+  flex-wrap: wrap;
+}
+.layoutButtons > div,
+.fieldBox .line > div {
+  gap: 4px;
+}
+.layoutButtons button {
+  color: var(--blue);
+}
+.sheetSwitch {
+  gap: 6px;
+}
+.sheetSwitch button {
+  flex: 1;
+  background: #f5f7fb;
+  padding: 9px 5px;
+}
+.sheetSwitch [aria-pressed='true'] {
+  border-color: #99b2fd;
+  background: #edf2ff;
+  color: #244ecd;
+}
+.sheetSwitch small {
+  border-radius: 8px;
+  font-size: 12px;
+  padding: 2px 6px;
+  background: white;
+}
+.fieldBox {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 14px 12px;
+}
+.fieldBox .line {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 8px;
+  gap: 6px;
+}
+.columnChoices {
+  margin-top: 9px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr));
+  gap: 4px;
+}
+.columnChoices label.check {
+  font-size: 13px;
+  padding: 7px 5px;
+  border-radius: 8px;
+}
+.columnChoices label:has(input:checked) {
+  background: #f1f5ff;
+  color: #223d75;
+}
+.saveLayout {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.saveLayout small {
+  font-weight: 550;
+}
+@media (max-width: 760px) {
+  .pageTitle:has(.pageActions) {
+    flex-wrap: wrap;
+  }
+  .pageActions {
+    width: 100%;
+    gap: 8px;
+  }
+  .pageActions button,
+  .pageActions button.excel,
+  .pageTitle .pageActions .primary {
+    flex: 1;
+    padding: 8px 5px;
+    min-height: 42px;
+    font-size: 13px;
+    gap: 5px;
+  }
+  .pageActions .icon {
+    width: 17px;
+  }
+  .selectBar small {
+    text-align: right;
+    font-size: 12px;
+    max-width: 50%;
+  }
+  .reportInfo .grow {
+    flex-basis: 70%;
+  }
+  .reportInfo button {
+    width: 100%;
+  }
+  .sheetSwitch button {
+    display: grid;
+    place-items: center;
+    gap: 4px;
+    font-size: 13px;
+  }
+  .columnChoices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .columnChoices label.check {
+    overflow-wrap: anywhere;
+    gap: 6px;
+  }
+  .fieldBox {
+    padding: 8px;
+  }
+  .fieldBox .line button {
+    font-size: 12px;
+    padding: 4px;
+  }
+  .layoutButtons {
+    gap: 8px;
+  }
+  .saveLayout button {
+    width: 100%;
+  }
+  #xlsx footer {
+    flex-wrap: wrap;
+  }
+  #xlsx footer .icon {
+    display: none;
+  }
+}
+@media (max-width: 370px) {
+  .pageTitle .pageActions button,
+  .pageTitle .pageActions button.primary {
+    font-size: 12px;
+  }
+  .pageActions .icon {
+    display: none;
   }
 }

@@ -1124,6 +1124,264 @@ details form {
 .planArea .line {
   flex-wrap: wrap;
 }
+
+#planner header {
+  gap: 3px;
+  padding: 10px 15px 10px 22px;
+}
+#planner h2 {
+  margin-right: 8px;
+}
+#planner footer {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+#planner .planArea {
+  display: grid;
+  grid-template-columns: 154px minmax(0, 1fr);
+  gap: 20px;
+  padding: 13px 22px;
+}
+#planner .drawing {
+  min-width: 0;
+  align-self: center;
+}
+#planner .tools {
+  display: grid;
+  gap: 3px;
+  align-content: center;
+}
+#planner .tools button {
+  justify-content: flex-start;
+  border: 1px solid transparent;
+  min-height: 34px;
+  padding: 5px 8px;
+  border-radius: 8px;
+}
+#planner .tools button.selected {
+  border-color: #cdd8ff;
+}
+#planner .tools button .icon {
+  color: #516789;
+}
+#planner .tools button.selected .icon {
+  color: #264cdd;
+}
+#planner kbd {
+  font:
+    500 12px system-ui,
+    sans-serif;
+  color: #516789;
+  border: 1px solid #dfe5ee;
+  background: #fff;
+  border-radius: 5px;
+  padding: 1px 5px;
+  white-space: nowrap;
+}
+#planner .tools kbd {
+  margin-left: auto;
+  min-width: 21px;
+}
+#planner .tip {
+  min-height: 44px;
+  padding: 4px 0;
+}
+#planner .tip input {
+  flex: 1;
+  min-width: 120px;
+}
+#planner .plan {
+  max-height: min(57dvh, 488px);
+  margin: 0;
+  background-color: #f8fbff;
+}
+#planner .plan:focus {
+  outline: none;
+  border-color: #7591e8;
+}
+#planner .plan.selecting {
+  cursor: default;
+}
+#planner .plan.selecting [data-index] {
+  cursor: grab;
+}
+#planner .plan.selecting [data-end] {
+  cursor: crosshair;
+}
+#planner .plan.selecting [data-index]:hover {
+  opacity: 0.78;
+}
+#planner .plan.erasing [data-index]:hover {
+  opacity: 0.55;
+}
+#planner .editStrip {
+  gap: 4px;
+  min-height: 42px;
+}
+#planner .editStrip small {
+  font-size: 12px;
+}
+#planner .editStrip button,
+#planner header button {
+  color: #40587a;
+}
+#planner .editStrip button {
+  border-color: var(--line);
+  border-radius: 8px;
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+}
+#planner #deleteShape,
+#planner #clear {
+  color: #b3374e;
+}
+#keyGuide {
+  padding: 10px 24px 18px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+#keyGuide > div:nth-child(2) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
+  gap: 7px;
+  margin: 4px 0 12px;
+  font-size: 13px;
+}
+@media (min-width: 801px) and (max-height: 730px) {
+  #planner .tools {
+    gap: 1px;
+  }
+  #planner .tools button {
+    min-height: 28px;
+    padding: 3px 6px;
+  }
+  #planner .tip {
+    min-height: 38px;
+  }
+  #planner .planArea {
+    padding: 5px 18px;
+    gap: 12px;
+  }
+  #planner footer,
+  #planner header {
+    padding-block: 7px;
+  }
+}
+@media (max-width: 800px) {
+  #planner .planArea {
+    grid-template-columns: 100%;
+    gap: 6px;
+    padding: 10px 12px 0;
+  }
+  #planner .tools {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+  }
+  #planner .tools button {
+    gap: 3px;
+    padding: 5px 2px;
+    background: #f8fafd;
+    justify-content: center;
+    flex-direction: column;
+    font-size: 12px;
+  }
+  #planner .tools button.selected {
+    background: #e9efff;
+  }
+  #planner .tools kbd {
+    display: none;
+  }
+  #planner header {
+    gap: 1px;
+    padding: 7px 10px;
+  }
+  #planner header .square {
+    width: 35px;
+  }
+  #planner h2 {
+    font-size: 18px;
+    margin: 0;
+  }
+  #planner #copyPlan {
+    max-width: 200px;
+  }
+  #planner footer {
+    flex-wrap: wrap;
+  }
+  #planner .tip {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  #planner .tip input {
+    max-width: none;
+  }
+  #planner .plan {
+    max-height: none;
+  }
+  #planner .handles circle {
+    r: 10px;
+  }
+}
+@media (max-width: 550px) {
+  #planner .tools {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  #planner .tools button {
+    flex-direction: row;
+    gap: 4px;
+    font-size: 12px;
+    min-height: 37px;
+  }
+  #planner .tools button .icon {
+    width: 15px;
+  }
+  #planner .tools button:first-child,
+  #planner #tool-pin,
+  #planner .tools button:last-child {
+    grid-column: span 2;
+  }
+  #planner #copyPlan {
+    max-width: none;
+    flex-basis: 100%;
+  }
+  #planner footer {
+    gap: 7px;
+    padding: 10px 12px max(10px, env(safe-area-inset-bottom));
+  }
+  #planner .tip {
+    font-size: 12px;
+  }
+  #planner .editStrip small {
+    max-width: 49%;
+  }
+  #planner .editStrip small:only-child {
+    max-width: none;
+  }
+  #planner .editStrip {
+    min-height: 48px;
+  }
+  #planner h2 {
+    font-size: 16px;
+  }
+  #planner header .square {
+    width: 32px;
+  }
+}
+@media (max-width: 410px) {
+  #planner .tools button {
+    font-size: 11px;
+    gap: 2px;
+    flex-direction: column;
+  }
+  #planner header .square {
+    width: 29px;
+  }
+  #planner .editStrip .square {
+    width: 30px;
+  }
+}
+
 /* Small screens */
 @media (max-width: 1250px) {
   :root {

@@ -19,7 +19,15 @@ def validate_plan(plan):
     if not isinstance(plan, list) or len(plan) > 400:
         abort(400, "На схеме допускается до 400 элементов")
     result = []
-    counts = {"room": 2, "wall": 2, "pin": 1, "label": 1, "pen": None}
+    symbols = {"door", "window", "opening", "stairs", "column", "arrow"}
+    counts = {
+        "room": 2,
+        "wall": 2,
+        "pin": 1,
+        "label": 1,
+        "pen": None,
+        **dict.fromkeys(symbols, 2),
+    }
     pins = total = 0
     for shape in plan:
         if not isinstance(shape, dict):
@@ -42,6 +50,12 @@ def validate_plan(plan):
             ):
                 abort(400, "Некорректные координаты")
         item = {"kind": kind, "p": points}
+        if kind in symbols:
+            (x, y), (a, b) = points
+            if (x == a and y == b) or (kind == "column" and (x == a or y == b)):
+                abort(400, "Укажите размер элемента схемы")
+        if kind == "door" and boolean(shape, "flip"):
+            item["flip"] = True
         if kind == "label":
             item["text"] = field(shape, "text", 60, True)
         result.append(item)

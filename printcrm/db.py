@@ -104,6 +104,12 @@ CREATE INDEX files_post ON files(post_id);
 PRAGMA user_version=2;
 """
 
+SCHEMA_3 = """
+ALTER TABLE settings ADD COLUMN excel_layout TEXT;
+ALTER TABLE settings ADD COLUMN excel_version INTEGER NOT NULL DEFAULT 1;
+PRAGMA user_version=3;
+"""
+
 
 def db():
     if "db" not in g:
@@ -153,10 +159,11 @@ def initialize():
             file.write(Fernet.generate_key())
     cipher()
     version = one("PRAGMA user_version")[0]
-    if version > 2:
+    scripts = (SCHEMA, SCHEMA_2, SCHEMA_3)
+    if version > len(scripts):
         raise RuntimeError("Требуется более новая версия PrintCRM")
     db().execute("PRAGMA journal_mode=WAL")
-    for script in (SCHEMA, SCHEMA_2)[version:]:
+    for script in scripts[version:]:
         db().executescript("BEGIN IMMEDIATE;\n" + script + "\nCOMMIT;")
 
 

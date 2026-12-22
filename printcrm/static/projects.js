@@ -25,6 +25,7 @@ import {
   titleBar,
   toast,
 } from './ui.js'
+import { exportDialog, pageActions } from './export.js'
 
 const labels = { viewer: 'Просмотр', editor: 'Редактирование', owner: 'Владелец' }
 const picked = new Set(),
@@ -201,34 +202,6 @@ export async function projectSharing(project, refresh) {
   await Promise.all([members(), linkPanel('projects', project.id, refresh)])
 }
 
-function exportDialog() {
-  const list = state.projects.filter((p) => picked.has(p.id))
-  dialog(
-    'Экспорт в Excel',
-    `<form><section class="pad stack"><div class="selection">${list.map((p) => `<div>${icon('folder')} ${esc(projectPath(p.id))}</div>`).join('')}</div>
-    ${check('subtree', 'Включить вложенные проекты', true)}
-    <p>В книге будут листы «Проекты», «Объекты» и «Рисунки». Каждый рисунок попадёт в отчёт один раз. Файлы и изображения в книгу не добавляются.</p></section>
-    ${footer('Скачать .xlsx')}</form>`,
-  )
-  bindForm(async (data) => {
-    const response = await fetch('/api/projects/export', {
-      method: 'POST',
-      headers: { 'X-PrintCRM': '1', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ids: list.map((p) => p.id), subtree: !!data.subtree }),
-    })
-    if (!response.ok) throw Error((await response.json()).error)
-    const url = URL.createObjectURL(await response.blob())
-    const a = document.createElement('a')
-    a.href = url
-    a.download = 'PrintCRM-' + new Date().toISOString().slice(0, 10) + '.xlsx'
-    document.body.append(a)
-    a.click()
-    a.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 60000)
-    modal.close()
-  })
-}
-
 export function projectPage(refresh, open) {
   for (const id of picked) if (!projectBy(id)) picked.delete(id)
   const nodes = state.projects
@@ -255,7 +228,7 @@ export function projectPage(refresh, open) {
     titleBar(
       'Проекты',
       'Собирайте объекты в проекты и работайте вместе',
-      btn('newProject', 'plus', 'Новый проект', 'primary'),
+      pageActions(btn('newProject', 'plus', 'Новый проект', 'primary')),
     ) +
     state.invites
       .map(
@@ -267,7 +240,7 @@ export function projectPage(refresh, open) {
       .join('') +
     (nodes.length
       ? `<div class="line selectBar"><div>${check('all', 'Выбрать все', picked.size === nodes.length)}</div>
-     ${btn('export', 'excel', 'Экспорт в Excel', 'excel')}</div>
+     <small>Отметьте проекты для экспорта</small></div>
      <section class="panel tree">${children(null).map(row).join('')}</section>
      <p class="treeHint">Нажмите на проект, чтобы открыть его рисунки. Итоги включают вложенные проекты.</p>`
       : `<section class="empty"><span class="bigIcon">${icon('folder', 42)}</span><h2>Первый проект</h2>
@@ -281,9 +254,9 @@ export function projectPage(refresh, open) {
         await api('invitations/' + inv.id, 'POST', { accept: mode === 'accept' })
         await refresh()
       })
+  on('#export', () => exportDialog(state.jobs, picked))
   if (!nodes.length) return
   function sync() {
-    $('#export').disabled = !picked.size
     $('#export').innerHTML = icon('excel') + 'Экспорт в Excel' + (picked.size ? ' · ' + picked.size : '')
     const all = $('[name=all]')
     all.checked = picked.size === nodes.length
@@ -295,7 +268,6 @@ export function projectPage(refresh, open) {
     if (e.target.checked) nodes.forEach((p) => picked.add(p.id))
     projectPage(refresh, open)
   }
-  on('#export', exportDialog)
   $$('[data-pick]').forEach(
     (el) =>
       (el.onchange = () => {

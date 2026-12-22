@@ -33,6 +33,7 @@ import { gate, login, logout, profile, storage, users } from './accounts.js'
 import { projectPage, projectSharing } from './projects.js'
 import { postsPage, publicPost } from './posts.js'
 import { address, detail, dimensions, jobForm, siteForm } from './jobs.js'
+import { exportDialog, pageActions, excelSettings } from './export.js'
 
 const pages = {
   jobs: ['jobs', 'Рисунки'],
@@ -42,6 +43,7 @@ const pages = {
   manuals: ['book', 'Мануалы'],
   users: ['users', 'Пользователи'],
   storage: ['cloud', 'Хранилище'],
+  excel: ['excel', 'Настройки Excel'],
 }
 function shell() {
   const m = state.me
@@ -49,7 +51,7 @@ function shell() {
   app.innerHTML = `<div class="top">${small('menu', 'menu', 'Открыть меню')}${brand}${small('account', 'user', 'Профиль')}</div>
     <div id="shade"></div>
     <aside>${brand}<nav><div class="group">Рабочее пространство</div>${nav('jobs')}${nav('sites')}${nav('projects')}<div class="group">Публикации</div>${nav('notes')}${nav('manuals')}
-    ${can('admin') ? `<div class="group">Управление</div>${nav('users')}${nav('storage')}` : ''}</nav>
+    ${can('admin') ? `<div class="group">Управление</div>${nav('users')}${nav('storage')}${nav('excel')}` : ''}</nav>
     <div class="account"><button id="profile"><span class="avatar">${esc(m.name[0].toUpperCase())}</span>
     <span class="grow"><b>${esc(m.name)}</b><small>${roles[m.role]}</small></span></button>${small('logout', 'exit', 'Выйти')}</div></aside>
     <main id="main"></main>`
@@ -77,6 +79,7 @@ async function navigate(page) {
   if (page === 'notes' || page === 'manuals') return postsPage()
   if (page === 'users') return users()
   if (page === 'storage') return storage()
+  if (page === 'excel') return excelSettings()
   await refresh()
 }
 async function refresh() {
@@ -165,7 +168,7 @@ function renderBoard() {
     titleBar(
       state.share ? esc(projectBy(state.project)?.name) : 'Рисунки',
       state.share ? 'Рисунки · Только просмотр' : 'План печати и выполненные работы',
-      add,
+      pageActions(add),
     ) +
     projectBar() +
     stats() +
@@ -236,6 +239,7 @@ function renderResults() {
       [j.title, j.description, j.location, s.name, s.address].join(' ').toLowerCase().includes(q)
     )
   })
+  on('#export', () => exportDialog(jobs))
   for (const view of ['grid', 'list']) $('#' + view).classList.toggle('active', state.view === view)
   const filtered = state.query || state.filter !== 'all' || state.site || state.from || state.until
   $('#filters').classList.toggle('active', !!(state.from || state.until))
@@ -272,7 +276,7 @@ function renderSites() {
     titleBar(
       'Объекты',
       'Здания и адреса печати',
-      writable('edit') ? btn('addSite', 'plus', 'Новый объект', 'primary') : '',
+      pageActions(writable('edit') ? btn('addSite', 'plus', 'Новый объект', 'primary') : ''),
     ) +
     projectBar() +
     (state.sites.length
@@ -288,6 +292,7 @@ function renderSites() {
           .join('')}</section>`
       : empty('sites'))
   bindScope()
+  on('#export', () => exportDialog())
   for (const el of ['#addSite', '#start']) on(el, () => siteForm({}, refresh))
   state.sites.forEach((s) => on('#site' + s.id, () => siteForm(s, refresh)))
   state.sites.forEach((s) =>

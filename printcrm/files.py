@@ -53,7 +53,7 @@ def remote_errors():
 
 
 def target():
-    return one("""SELECT s.*, c.id AS target_id, c.endpoint, c.bucket, c.region, c.credentials
+    return one("""SELECT s.id, s.enabled, s.store_id, s.extensions, c.id AS target_id, c.endpoint, c.bucket, c.region, c.credentials
                FROM settings s LEFT JOIN stores c ON c.id=s.store_id WHERE s.id=1""")
 
 
