@@ -67,7 +67,7 @@ def backup():
         dest = sqlite3.connect(path)
         try:
             db().backup(dest)
-            dest.executescript("DELETE FROM sessions; DELETE FROM failures;")
+            dest.executescript("DELETE FROM yandex_flows; DELETE FROM sessions; DELETE FROM failures;")
             if dest.execute("PRAGMA quick_check").fetchone()[0] != "ok":
                 raise RuntimeError("Ошибка проверки копии")
         finally:

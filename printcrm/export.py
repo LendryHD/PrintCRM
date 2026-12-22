@@ -10,7 +10,7 @@ from flask import Blueprint, abort, g, send_file
 
 from .access import descendants, project_list, project_roles
 from .auth import require
-from .db import body, boolean, db, rows, transaction
+from .db import body, boolean, db, one, rows, transaction
 from .excel_layout import (
     ACCENTS,
     COLUMNS,
@@ -70,13 +70,14 @@ def sheet(book, key, fields, data, subtitle):
     ws.set_paper(9)
     ws.fit_to_pages(1, 0)
     ws.set_margins(0.25, 0.25, 0.5, 0.5)
-    ws.set_footer("&LPrintCRM&R&P / &N")
+    crm = one("SELECT crm_name FROM settings")[0]
+    ws.set_footer("&L" + crm.replace("&", "&&") + "&R&P / &N")
     start = 3 if subtitle else 0
     ws.repeat_rows(0, start)
     ws.freeze_panes(start + 1, min(2, len(fields) - 1))
     ws.set_zoom(85)
     if subtitle:
-        for i, text in enumerate(("PrintCRM    /    " + title, subtitle)):
+        for i, text in enumerate((crm + "    /    " + title, subtitle)):
             fmt = book.add_format(
                 {
                     "bg_color": "#E8EFFC" if i else "#13284A",

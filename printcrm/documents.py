@@ -131,7 +131,7 @@ def pdf(title, kind, config, sites, client, when, rate):
         topMargin=42,
         bottomMargin=50,
         title=title,
-        author=config.get("company", "PrintCRM"),
+        author=config.get("company") or one("SELECT crm_name FROM settings")[0],
     )
     story = []
 

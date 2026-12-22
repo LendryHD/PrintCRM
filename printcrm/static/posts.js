@@ -1,3 +1,4 @@
+import { crmName } from './ui.js'
 import { toolsFor } from './production.js'
 import {
   $,
@@ -102,7 +103,7 @@ function players(root) {
   })
 }
 export function publicPost(post) {
-  document.title = post.title + ' · PrintCRM'
+  document.title = post.title + ' · ' + crmName
   app.innerHTML = `<div class="guestHeader">${brand}<span>Только просмотр</span></div><main class="panel reader">${article(post)}</main>`
   players(app)
 }
@@ -176,7 +177,7 @@ function compose(post) {
      </div>
      <section id="fileProgress" hidden><small></small><progress max="100"></progress></section>
      <small>Порядок блоков меняется стрелками. ${can('upload') ? 'Для своего видео выберите MP4 или WebM. Можно вставить скриншот из буфера обмена. Предел на файл — ' + size(state.me.file_limit) + '.' : ''}</small>
-     ${check('team', 'Показывать всем пользователям PrintCRM', post.team)}
+     ${check('team', 'Показывать всем пользователям CRM', post.team)}
      <small>Доступ без входа настраивается отдельно через «Поделиться».${post.id ? ' Изменения будут видны и по уже выданной ссылке.' : ''}</small>
     </div>${footer('Сохранить', btn('previewPost', 'eye', 'Просмотр'))}</form>`,
     true,

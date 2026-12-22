@@ -246,7 +246,7 @@ export async function devicePage(refresh) {
     titleBar('Приложение', 'Настройки этого устройства') +
     `<div class="stack"><section class="panel pad stack">
  <label>Тема<select id="theme">${option('light', 'Светлая', localStorage.theme)}${option('dark', 'Тёмная', localStorage.theme)}</select></label>
- <h2>Установка на телефон</h2><p>${registration ? 'Android · В меню браузера выберите «Установить приложение». На iPhone откройте «Поделиться» в Safari и нажмите «На экран Домой».' : 'Для установки и автономной работы откройте PrintCRM по HTTPS или на localhost.'}</p>
+ <h2>Установка на телефон</h2><p>${registration ? 'Android · В меню браузера выберите «Установить приложение». На iPhone откройте «Поделиться» в Safari и нажмите «На экран Домой».' : 'Для установки и автономной работы откройте CRM по HTTPS или на localhost.'}</p>
  ${installPrompt ? btn('installPwa', '', 'Установить') : ''}
  <h2>Офлайн-проекты</h2><p>Откройте нужный проект в журнале и нажмите «Сохранить офлайн». Карточки и схемы без вложений сохраняются на 12 часов. При выходе из аккаунта копии и несинхронизированные изменения удалятся.</p>
  ${registration ? btn('syncNow', 'cloud', 'Синхронизировать') : ''}</section><div id="copies" class="stack"></div></div>`

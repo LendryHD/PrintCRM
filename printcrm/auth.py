@@ -45,6 +45,11 @@ def admin_password(reset=False):
                      secret=NULL,last_step=-1""",
             (password_hash(temporary), ",".join(roles["admin"])),
         )
+        if reset:
+            conn.execute("UPDATE users SET yandex_id=NULL WHERE login='admin'")
+            conn.execute(
+                "DELETE FROM yandex_flows WHERE second_factor=(SELECT id FROM users WHERE login='admin')"
+            )
         conn.execute("DELETE FROM sessions WHERE user_id=(SELECT id FROM users WHERE login='admin')")
         conn.execute("DELETE FROM failures WHERE login='admin'")
         return temporary
@@ -60,6 +65,7 @@ def public(user):
     }
     result["permissions"] = list(filter(None, user["permissions"].split(",")))
     result["totp"] = bool(user["secret"])
+    result["yandex_linked"] = bool(user["yandex_id"])
     return result
 
 
@@ -122,14 +128,15 @@ def verify_code(encrypted, code, last=-1):
     abort(400, "Неверный или уже использованный код. Дождитесь следующего кода.")
 
 
-def session_response(user, attempt):
+def session_response(user, attempt, via_yandex=False):
     token = secrets.token_urlsafe(32)
     conn = db()
-    conn.execute("DELETE FROM failures WHERE rowid=?", (attempt,))
+    if attempt is not None:
+        conn.execute("DELETE FROM failures WHERE rowid=?", (attempt,))
     conn.execute("DELETE FROM sessions WHERE token=?", (digest(request.cookies.get("printcrm", "")),))
     conn.execute(
-        "INSERT INTO sessions(token,user_id,expires) VALUES (?,?,?)",
-        (digest(token), user["id"], int(time.time()) + SESSION_LIFE),
+        "INSERT INTO sessions(token,user_id,expires,via_yandex) VALUES (?,?,?,?)",
+        (digest(token), user["id"], int(time.time()) + SESSION_LIFE, via_yandex),
     )
     response = jsonify(public(user))
     response.set_cookie(
@@ -213,7 +220,9 @@ def setup():
         abort(409, "Второй фактор уже включён")
     attempt = reconfirm(body())
     secret = pyotp.random_base32()
-    uri = pyotp.TOTP(secret).provisioning_uri(name=g.user["login"], issuer_name="PrintCRM")
+    uri = pyotp.TOTP(secret).provisioning_uri(
+        name=g.user["login"], issuer_name=one("SELECT crm_name FROM settings")[0].replace(":", "–")
+    )
     with transaction() as conn:
         check_session()
         conn.execute(
@@ -290,7 +299,12 @@ def save_user(uid=None):
                 (*values, uid),
             )
             if hashed:
-                conn.execute("UPDATE users SET password=?,change_password=1 WHERE id=?", (hashed, uid))
+                conn.execute(
+                    "UPDATE users SET password=?,change_password=1,yandex_id=NULL WHERE id=?", (hashed, uid)
+                )
+            if boolean(data, "reset_yandex"):
+                conn.execute("UPDATE users SET yandex_id=NULL WHERE id=?", (uid,))
+            conn.execute("DELETE FROM yandex_flows WHERE second_factor=?", (uid,))
             if boolean(data, "reset_totp"):
                 conn.execute("UPDATE users SET secret=NULL,last_step=-1 WHERE id=?", (uid,))
             conn.execute("DELETE FROM sessions WHERE user_id=?", (uid,))

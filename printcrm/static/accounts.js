@@ -6,6 +6,8 @@ import {
   api,
   bindForm,
   brand,
+  crmName,
+  yandexEnabled,
   btn,
   can,
   check,
@@ -44,14 +46,17 @@ export async function logout() {
   await api('logout', 'POST', {})
   location.reload()
 }
-export function login() {
+export function login(message = '') {
   clearDevice().catch(() => {})
   state.me = null
   modal.close()
-  app.innerHTML = loginLayout(`<h1>Вход в PrintCRM</h1><p>Введите данные своей учётной записи</p>
+  app.innerHTML =
+    loginLayout(`<h1>Вход в ${esc(crmName)}</h1>${message ? `<p role="alert" class="red">${esc(message)}</p>` : ''}<p>Введите данные своей учётной записи</p>
   <form class="stack" id="login">${input('Логин', 'login', '', 'required autofocus maxlength="64" autocomplete="username" autocapitalize="off" placeholder="Ваш логин"')}
   ${pass('Пароль', 'password', 'required placeholder="Введите пароль" autocomplete="current-password"')}
-  <div id="step" hidden></div>${submit('Войти')}</form>`)
+  <div id="step" hidden></div>${submit('Войти')}</form>
+  ${yandexEnabled ? `<div class="loginExtra"><span>или</span></div><button id="yaLogin" type="button"><b class="yaLogo">Я</b>Войти с Яндекс ID</button>` : ''}`)
+  on('#yaLogin', async () => location.assign((await api('yandex/start', 'POST', {})).url))
   on(
     '#login',
     async (e) => {
@@ -68,6 +73,16 @@ export function login() {
     },
     'submit',
   )
+}
+export function yandexCode() {
+  app.innerHTML = loginLayout(
+    `<h1>Подтвердите вход</h1><p>Введите код второго фактора из приложения для ${esc(crmName)}.</p><form class="stack" id="yaCode">${codeInput()}${submit('Войти')}</form>${btn('normalLogin', '', 'Войти по паролю', 'ghost')}`,
+  )
+  bindForm(async (d) => {
+    await api('yandex/finish', 'POST', d)
+    location.replace('/')
+  }, '#yaCode')
+  on('#normalLogin', () => location.replace('/'))
 }
 function changeForm() {
   return `<form id="change" class="stack">${pass('Текущий пароль')}${newPass()}${submit('Сменить пароль')}</form>`
@@ -115,6 +130,12 @@ export function profile() {
   dialog(
     'Мой профиль',
     `<section class="pad stack"><div class="line"><div><h3>${esc(m.name)}</h3><p>${esc(m.login)} · ${roles[m.role]}</p></div>${logoutButton()}</div>
+    ${
+      yandexEnabled || m.yandex_linked
+        ? `<details id="yaProfile"><summary><b class="yaLogo">Я</b> Яндекс ID · ${m.yandex_linked ? 'привязан' : 'привязать'}</summary>
+    <form class="stack" id="yaLink"><p>${m.yandex_linked ? 'При отвязке сеансы, открытые через Яндекс, завершатся.' : 'Введите пароль CRM, затем подтвердите свой аккаунт в Яндексе. Вход по паролю сохранится.'}</p>${pass('Текущий пароль CRM')}${submit(m.yandex_linked ? 'Отвязать Яндекс ID' : 'Привязать Яндекс ID')}</form></details>`
+        : ''
+    }
     <details open><summary>${icon('shield')} Второй фактор · ${m.totp ? 'подключён' : 'выключен'}</summary>
     <section id="setup">${
       !m.totp
@@ -125,6 +146,10 @@ export function profile() {
     }</section></details>
     <details><summary>Сменить пароль</summary>${changeForm()}</details></section>`,
   )
+  bindForm(async (d) => {
+    const result = await api('yandex/link', m.yandex_linked ? 'DELETE' : 'POST', d)
+    location.assign(result.url || '/')
+  }, '#yaLink')
   bindPassword()
   bindSetup()
   bindForm(async (data) => {
@@ -173,6 +198,7 @@ function userForm(u = {}) {
       .join('')}</select></label>
     <div class="soft stack"><b>Права сверх просмотра</b><div class="checks" id="rights"></div></div>
     ${check('require_totp', 'Требовать двухфакторный вход', u.require_totp)}
+    ${u.yandex_linked ? check('reset_yandex', 'Отвязать Яндекс ID', false) : ''}
     ${u.totp ? check('reset_totp', 'Сбросить привязку TOTP', false) : ''}
     ${main ? '' : check('active', 'Разрешить вход', u.id ? u.active : true)}
     <small>При изменении учётной записи её открытые сеансы завершаются.</small>
@@ -195,6 +221,7 @@ function userForm(u = {}) {
       permissions: Object.keys(rights).filter((k) => d[k]),
       require_totp: !!d.require_totp,
       reset_totp: !!d.reset_totp,
+      reset_yandex: !!d.reset_yandex,
     })
     modal.close()
     await users()

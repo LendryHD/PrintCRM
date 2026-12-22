@@ -1,23 +1,24 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-crm="{{ crm.name }}" data-logo="{{ crm.version }}" data-yandex="{{ provider }}">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#122139" />
-    <link rel="manifest" href="/static/manifest.webmanifest">
-    <link rel="apple-touch-icon" href="/icon/192.png">
-    <title>PrintCRM</title>
-    <link rel="icon" href="/static/mark.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/icon/192.png?v={{ crm.version }}">
+    <title>{{ crm.name }}</title>
+    <link rel="icon" href="/icon/192.png?v={{ crm.version }}" />
     <link rel="stylesheet" href="/static/style.css" />
     <link rel="stylesheet" href="/static/collaboration.css" />
     <link rel="stylesheet" href="/static/studio.css" />
+    <link rel="stylesheet" href="/static/admin.css" />
     <script type="module" src="/static/app.js"></script>
   </head>
   <body>
-    <div id="app"><div class="loading">Загружаем PrintCRM…</div></div>
+    <div id="app"><div class="loading">Загружаем {{ crm.name }}…</div></div>
     <dialog id="modal"></dialog>
     <dialog id="editor" aria-label="Схема помещения"></dialog>
     <div id="messages" role="status" aria-live="polite"></div>
-    <noscript>Для работы PrintCRM включите JavaScript.</noscript>
+    <noscript>Для работы {{ crm.name }} включите JavaScript.</noscript>
   </body>
 </html>

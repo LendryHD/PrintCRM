@@ -1,3 +1,6 @@
+import { adminMenu, sections, branding, yandex } from './admin.js'
+import { documentSettings } from './documents.js'
+import { crmName } from './ui.js'
 import { dashboard, calendar, inventory, collection } from './operations.js'
 import { viewPost } from './posts.js'
 import { toolsFor } from './production.js'
@@ -35,7 +38,7 @@ import {
   toast,
   today,
 } from './ui.js'
-import { gate, login, logout, profile, storage, users } from './accounts.js'
+import { gate, yandexCode, login, logout, profile, storage, users } from './accounts.js'
 import { projectPage, projectSharing } from './projects.js'
 import { postsPage, publicPost } from './posts.js'
 import { address, detail, dimensions, jobForm, siteForm } from './jobs.js'
@@ -53,9 +56,8 @@ const pages = {
   projects: ['folder', 'Проекты'],
   notes: ['note', 'Заметки'],
   manuals: ['book', 'Мануалы'],
-  users: ['users', 'Пользователи'],
-  storage: ['cloud', 'Хранилище'],
-  excel: ['excel', 'Настройки Excel'],
+  admin: ['shield', 'Администрирование системы'],
+  ...sections,
 }
 function shell() {
   const m = state.me
@@ -63,10 +65,10 @@ function shell() {
   app.innerHTML = `<div class="top">${small('menu', 'menu', 'Открыть меню')}${brand}${small('account', 'user', 'Профиль')}</div>
     <div id="shade"></div>
     <aside>${brand}<nav><div class="group">Рабочее пространство</div>${nav('dashboard')}${nav('jobs')}${nav('sites')}${nav('projects')}${nav('calendar')}${nav('inventory')}${nav('documents')}${nav('collection')}${nav('device')}<div class="group">Публикации</div>${nav('notes')}${nav('manuals')}
-    ${can('admin') ? `<div class="group">Управление</div>${nav('users')}${nav('storage')}${nav('excel')}` : ''}</nav>
+    </nav>${can('admin') ? nav('admin') : ''}
     <div class="account"><button id="profile"><span class="avatar">${esc(m.name[0].toUpperCase())}</span>
     <span class="grow"><b>${esc(m.name)}</b><small>${roles[m.role]}</small></span></button>${small('logout', 'exit', 'Выйти')}</div></aside>
-    <main id="main"></main><div class="bottom">${nav('jobs')}${nav('sites')}${nav('projects')}${nav('calendar')}${small('more', 'menu', 'Ещё')}</div>`
+    <section hidden id="adminMenu"></section><main id="main"></main><div class="bottom">${nav('jobs')}${nav('sites')}${nav('projects')}${nav('calendar')}${small('more', 'menu', 'Ещё')}</div>`
   on('#more', () => app.classList.add('open'))
   on('#menu', () => app.classList.add('open'))
   on('#shade', () => app.classList.remove('open'))
@@ -83,13 +85,22 @@ function shell() {
   )
 }
 async function navigate(page) {
+  if (page === 'admin') page = 'branding'
+  const isAdmin = Object.hasOwn(sections, page)
+  if (isAdmin && !can('admin')) throw Error('Недостаточно прав')
+  adminMenu(page, navigate)
   window.scrollTo(0, 0)
   state.page = page
   app.classList.remove('open')
-  $$('[data-page]').forEach((b) => b.classList.toggle('active', b.dataset.page === page))
-  document.title = pages[page][1] + ' · PrintCRM'
+  $$('[data-page]').forEach((b) =>
+    b.classList.toggle('active', b.dataset.page === (isAdmin ? 'admin' : page)),
+  )
+  document.title = pages[page][1] + ' · ' + crmName
   $('#main').innerHTML = '<div class="loading">Загрузка…</div>'
   if (page === 'notes' || page === 'manuals') return postsPage()
+  if (page === 'branding') return branding()
+  if (page === 'yandex') return yandex()
+  if (page === 'pdfSettings') return documentSettings()
   if (page === 'users') return users()
   if (page === 'storage') return storage()
   if (page === 'excel') return excelSettings()
@@ -386,20 +397,37 @@ async function boot() {
       project: data.root,
       attachments: data.attachments,
     })
-    document.title = projectBy(data.root).name + ' · PrintCRM'
+    document.title = projectBy(data.root).name + ' · ' + crmName
     app.innerHTML = `<div class="guestHeader">${brand}<span>${icon('eye')} Только просмотр</span></div><main id="main" class="guest"></main>`
     return renderScope()
   }
+  const query = new URLSearchParams(location.search)
+  const status = query.get('yandex'),
+    admin = query.get('admin')
+  if (status || admin) history.replaceState(null, '', '/' + location.hash)
+  if (status === 'totp') return yandexCode()
+  const messages = new Map([
+    ['failed', 'Не удалось получить подтверждение Яндекс ID. Повторите попытку.'],
+    ['expired', 'Срок подтверждения истёк. Повторите попытку.'],
+    ['cancelled', 'Вход через Яндекс отменён.'],
+    ['taken', 'Этот Яндекс ID уже привязан к другой записи.'],
+    ['unknown', 'Войдите по паролю и привяжите Яндекс ID в своём профиле.'],
+    ['linked', 'Яндекс ID привязан.'],
+  ])
   try {
     state.me = await api('me')
   } catch (e) {
-    if (e.status === 401) return login()
+    if (e.status === 401) return login(messages.get(status))
     if (!e.status && (await offlineStart())) return
     throw e
   }
   if (gate()) return
   shell()
+  const saved = can('admin') && Object.hasOwn(sections, admin)
   await navigate('jobs')
+  if (saved) await navigate(admin)
+  if (saved) toast('Настройки сохранены')
+  if (messages.has(status)) toast(messages.get(status), status !== 'linked')
   await initDevice(refresh)
   if (location.hash) await run(() => openRecord(location.hash.slice(1)))()
   window.onhashchange = run(() => openRecord(location.hash.slice(1)))

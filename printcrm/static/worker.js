@@ -19,6 +19,13 @@ self.addEventListener('activate', (event) =>
 self.addEventListener('fetch', (event) => {
   const req = event.request,
     u = new URL(req.url)
-  if (req.method !== 'GET' || u.origin !== location.origin || !shell.includes(u.pathname) || u.search) return
+  if (
+    req.method !== 'GET' ||
+    u.origin !== location.origin ||
+    !shell.includes(u.pathname) ||
+    (u.search &&
+      !(/^\?v=\d+$/.test(u.search) && ['/icon/192.png', '/icon/512.png', '/logo.png'].includes(u.pathname)))
+  )
+    return
   event.respondWith(fetch(req).catch(async () => (await caches.open(cacheName)).match(u.pathname)))
 })

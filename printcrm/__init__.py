@@ -1,6 +1,5 @@
 import json
 import os
-from io import BytesIO
 from pathlib import Path
 
 from flask import Flask, Response, abort, jsonify, request
@@ -14,12 +13,14 @@ from . import (
     documents,
     export,
     files,
+    identity,
     operations,
     posts,
     projects,
     records,
     sharing,
     work,
+    yandex,
 )
 from .db import close_db, db, one
 
@@ -42,6 +43,8 @@ def create_app(config=None):
     app.register_blueprint(files.api)
     app.register_blueprint(work.api)
     for module in (
+        identity,
+        yandex,
         projects,
         posts,
         sharing,
@@ -57,19 +60,22 @@ def create_app(config=None):
 
     @app.get("/")
     def index():
-        return app.send_static_file("index.html")
+        return identity.index()
 
     @app.get("/sw.js")
     def worker():
         static = Path(app.static_folder)
-        assets = ["/", "/icon/192.png", "/icon/512.png"] + [
+        version = (
+            str(identity.branding()["version"]) + "-" + str(one("SELECT yandex_version FROM settings")[0])
+        )
+        assets = ["/", "/logo.png", "/icon/192.png", "/icon/512.png", "/manifest.webmanifest"] + [
             "/static/" + item.name
             for item in sorted(static.iterdir())
             if item.suffix in (".js", ".css", ".svg", ".webmanifest") and item.name != "worker.js"
         ]
         prefix = (
             "const cacheName="
-            + json.dumps("printcrm-shell-" + revision)
+            + json.dumps("printcrm-shell-" + revision + "-" + version)
             + ",shell="
             + json.dumps(assets)
             + ";\n"
@@ -77,23 +83,6 @@ def create_app(config=None):
         return Response(
             prefix + (static / "worker.js").read_text(encoding="utf-8"), mimetype="text/javascript"
         )
-
-    @app.get("/icon/<int:size>.png")
-    def icon(size):
-        from PIL import Image, ImageDraw
-
-        if size not in (192, 512):
-            abort(404)
-        image = Image.new("RGB", (640, 640), "#4266ff")
-        draw = ImageDraw.Draw(image)
-        draw.line([(175, 460), (175, 175), (378, 175)], fill="white", width=52)
-        draw.arc((278, 149, 500, 389), -90, 90, fill="white", width=52)
-        draw.line([(388, 363), (275, 363), (275, 460)], fill="white", width=52)
-        draw.line([(275, 266), (393, 266)], fill="#90fbe0", width=45)
-        draw.ellipse((355, 425, 415, 485), fill="#90fbe0")
-        out = BytesIO()
-        image.resize((size, size), Image.Resampling.LANCZOS).save(out, format="PNG")
-        return Response(out.getvalue(), mimetype="image/png")
 
     @app.get("/health")
     def health():
@@ -121,7 +110,7 @@ def create_app(config=None):
                 or request.headers.get("Sec-Fetch-Site") == "cross-site"
             ):
                 abort(403, "Недопустимый источник запроса")
-            if request.endpoint != "auth.login":
+            if request.endpoint not in ("auth.login", "yandex.start", "yandex.finish"):
                 auth.authenticate()
 
     @app.after_request
@@ -150,7 +139,7 @@ def create_app(config=None):
         if error.code == 413:
             msg = "Превышен допустимый размер данных"
         elif error.code >= 500 and error.code != 502:
-            msg = "Ошибка сервера. Проверьте журнал PrintCRM."
+            msg = "Ошибка сервера. Проверьте журнал приложения."
         response = jsonify(error=msg)
         if error.code == 416 and error.length is not None:
             response.headers["Content-Range"] = f"bytes */{error.length}"

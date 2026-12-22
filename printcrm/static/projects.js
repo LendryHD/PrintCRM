@@ -165,7 +165,7 @@ export async function projectSharing(project, refresh) {
     'Доступ к проекту',
     `<div class="pad stack"><h3>${esc(projectPath(project.id))}</h3>
     ${source.length ? `<p class="notice">Проект также открыт по ссылке родителя «${esc(source.join('», «'))}». Чтобы закрыть доступ через родителя, измените его настройки.</p>` : ''}
-    <form class="inviteForm">${input('Логин участника', 'login', '', 'required autocomplete="off" placeholder="Логин в PrintCRM" maxlength="64"')}
+    <form class="inviteForm">${input('Логин участника', 'login', '', 'required autocomplete="off" placeholder="Логин в CRM" maxlength="64"')}
     <label>Права<select name="role"><option value="viewer">Просмотр</option><option value="editor">Редактирование</option></select></label>${submit('Пригласить')}</form>
     <small>Приглашение появится в разделе «Проекты». Доступ распространяется на вложенные проекты с учётом системных прав пользователя.</small>
     <div id="members"></div><hr><section class="stack" id="linkPanel"></section></div>`,

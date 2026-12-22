@@ -34,8 +34,10 @@ export const roles = {
   viewer: 'Наблюдатель',
 }
 export const rights = { edit: 'Создание и правка', upload: 'Загрузка файлов', delete: 'Удаление' }
-export const brand =
-  '<div class="brand"><img width="38" height="38" src="/static/mark.svg" alt="">PrintCRM</div>'
+export const crmName = document.documentElement.dataset.crm || 'PrintCRM'
+export const logoURL = '/logo.png?v=' + document.documentElement.dataset.logo
+export const yandexEnabled = document.documentElement.dataset.yandex === location.origin
+export const brand = `<div class="brand" title="${esc(crmName)}"><img width="38" height="38" src="${logoURL}" alt=""><span>${esc(crmName)}</span></div>`
 export const num = (n) => Number(n).toLocaleString('ru-RU', { maximumFractionDigits: 6 })
 export const size = (n) =>
   n >= 1048576 ? num(+(n / 1048576).toFixed(2)) + ' МБ' : Math.ceil(n / 1024) + ' КБ'

@@ -164,6 +164,7 @@ def initialize():
         SCHEMA_2,
         SCHEMA_3,
         Path(__file__).with_name("production.sql").read_text(encoding="utf-8"),
+        Path(__file__).with_name("identity.sql").read_text(encoding="utf-8"),
     )
     if version > len(scripts):
         raise RuntimeError("Требуется более новая версия PrintCRM")

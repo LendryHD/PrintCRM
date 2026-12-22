@@ -6,6 +6,7 @@ from datetime import date
 
 from cryptography.fernet import InvalidToken
 from flask import Blueprint, Response, abort, current_app, jsonify, request
+from markupsafe import escape
 from werkzeug.exceptions import NotFound
 
 from .access import check_post, check_project, descendants, project_list
@@ -13,6 +14,7 @@ from .assets import thumbnail
 from .auth import digest, password_hash, rate, verify_password
 from .db import body, boolean, cipher, db, existing, field, one, transaction
 from .files import serve
+from .identity import branding, index
 from .posts import post_detail
 from .records import log
 from .work import day, job_detail, scoped_board
@@ -151,14 +153,14 @@ def landing(token):
         resolve(token, True)
     except NotFound:
         return (
-            """<!doctype html><html lang="ru"><meta charset="utf-8">
+            f"""<!doctype html><html lang="ru"><meta charset="utf-8">
               <meta name="viewport" content="width=device-width, initial-scale=1">
-              <title>Доступ закрыт · PrintCRM</title><link rel="stylesheet" href="/static/style.css">
+              <title>Доступ закрыт · {escape(branding()["name"])}</title><link rel="stylesheet" href="/static/style.css">
               <main class="loading"><section class="panel pad"><h1>Ссылка недоступна</h1>
               <p>Проверьте адрес или попросите владельца отправить новую ссылку.</p></section></main></html>""",
             404,
         )
-    return current_app.send_static_file("index.html")
+    return index()
 
 
 @api.get("/s/<token>/data")

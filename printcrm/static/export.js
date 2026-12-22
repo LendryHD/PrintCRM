@@ -1,3 +1,4 @@
+import { crmName } from './ui.js'
 import {
   $,
   $$,
@@ -62,7 +63,7 @@ async function download(kind, ids, subtree, layout) {
   }
   const link = document.createElement('a')
   link.href = URL.createObjectURL(await response.blob())
-  link.download = `PrintCRM-${labels[kind]}-${today()}.xlsx`
+  link.download = `${crmName}-${labels[kind]}-${today()}.xlsx`
   document.body.append(link)
   link.click()
   link.remove()
@@ -97,7 +98,7 @@ export async function exportDialog(visibleJobs = state.jobs, picked = new Set())
         ${can('admin') ? btn('customize', 'filter', 'Настроить поля') : ''}</div>
     </div>
     <div id="layoutOptions" class="pad stack" hidden>
-      <p>Настройки для этого файла. Чтобы использовать их для команды, нажмите «Сохранить для всех».</p>
+      <p>Настройки для этого файла. Общий шаблон меняется в разделе «Администрирование системы».</p>
       <div id="layoutPanel"></div>
     </div>
     ${footer('Скачать .xlsx', can('admin') ? btn('showRows', 'list', 'К выбору записей') : '')}</form>`,
@@ -214,7 +215,7 @@ function sheetList(layout) {
   )
 }
 
-function layoutEditor(mount, config, changed) {
+function layoutEditor(mount, config, changed, shared = false) {
   let layout = structuredClone(config.layout)
   let current = layout.sheets.jobs ? 'jobs' : Object.keys(layout.sheets)[0]
   mount.innerHTML = `<div class="stack layoutBox">
@@ -226,7 +227,7 @@ function layoutEditor(mount, config, changed) {
       <div class="columnChoices"></div>
     </section>
     ${check('summary', 'Заголовок и сводка по проектам, объектам, количеству рисунков и площади', false)}
-    <div class="line saveLayout"><small></small>${btn('saveLayout', 'check', 'Сохранить для всех', 'primary')}</div>
+    <div class="line saveLayout"><small></small>${shared ? btn('saveLayout', 'check', 'Сохранить для всех', 'primary') : ''}</div>
   </div>`
   const get = (sel) => $(sel, mount)
   const sheet = get('[name=sheetEnabled]'),
@@ -241,7 +242,7 @@ function layoutEditor(mount, config, changed) {
     sheet.checked = !!currentFields().length
     summary.checked = layout.summary
     get('.saveLayout small').textContent = sheetList(layout)
-    get('#saveLayout').disabled = !Object.keys(layout.sheets).length
+    if (shared) get('#saveLayout').disabled = !Object.keys(layout.sheets).length
     changed(layout)
   }
   function showFields() {
@@ -290,11 +291,12 @@ function layoutEditor(mount, config, changed) {
     setFields([])
     showFields()
   }
-  get('#saveLayout').onclick = run(async () => {
-    const result = await api('excel', 'PUT', { layout, version: config.version })
-    Object.assign(config, result)
-    toast('Настройки Excel сохранены для всех пользователей')
-  })
+  if (shared)
+    get('#saveLayout').onclick = run(async () => {
+      const result = await api('excel', 'PUT', { layout, version: config.version })
+      Object.assign(config, result)
+      toast('Настройки Excel сохранены для всех пользователей')
+    })
   showFields()
 }
 
@@ -307,5 +309,5 @@ export async function excelSettings() {
     <p>«Краткий» оставит один лист с объектом, рисунком, описанием, размерами и площадью. Вы можете настроить каждый лист отдельно. Отключённые листы и поля не попадут в файл.</p>
     <div id="excelEditor"></div>
     </section>`
-  layoutEditor($('#excelEditor'), config, () => {})
+  layoutEditor($('#excelEditor'), config, () => {}, true)
 }

@@ -1,0 +1,217 @@
+.brand {
+  min-width: 0;
+}
+.brand span,
+.sign h1,
+.adminPair h2 {
+  overflow-wrap: anywhere;
+}
+.brand span {
+  min-width: 0;
+  line-height: 1.18;
+}
+.brand img {
+  flex: none;
+  object-fit: contain;
+}
+.top .brand span,
+aside .brand span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+aside .brand span {
+  font-size: 20px;
+}
+aside button[data-page='admin'] {
+  margin: 0 0 14px;
+  flex: none;
+  width: 100%;
+  border: 0;
+  box-shadow: none;
+  color: #ced8e9;
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+  line-height: 1.38;
+  padding: 12px 9px;
+  min-height: 62px;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  background: #ffffff0b;
+}
+aside button[data-page='admin'].active {
+  background: #315eea;
+  color: white;
+}
+aside button[data-page='admin']:hover {
+  background: #284574;
+  color: white;
+}
+aside nav {
+  margin-bottom: 14px;
+}
+aside button[data-page='admin'] svg {
+  flex: none;
+}
+#adminMenu {
+  margin-left: var(--side);
+  padding: 30px clamp(22px, 3.3vw, 60px) 0;
+  max-width: 1850px;
+}
+#adminMenu:not([hidden]) + #main {
+  padding-top: 26px;
+}
+.adminTitle,
+.adminTabs,
+.loginExtra {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.adminTitle {
+  color: var(--muted);
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+.adminTabs {
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 14px;
+  gap: 5px;
+}
+.adminTabs button {
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  border: 0;
+  box-shadow: none;
+  padding: 9px 11px;
+  gap: 7px;
+  min-height: 38px;
+}
+.adminTabs button:hover {
+  background: #e5edfc;
+}
+.adminTabs button[aria-current='page'] {
+  background: #dfebff;
+  color: #1649bb;
+}
+.adminPair {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+  max-width: 1060px;
+}
+.adminPair > * {
+  min-width: 0;
+}
+.adminPair ol {
+  margin: 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 12px;
+}
+.adminPair li::marker {
+  font-weight: bold;
+  color: var(--blue);
+}
+.brandSample {
+  background: #112039;
+  border-radius: 12px;
+  padding: 24px;
+  min-height: 96px;
+  display: flex;
+  align-items: center;
+}
+.adminPair input[type='file'] {
+  height: auto;
+  padding: 12px;
+}
+.adminPair fieldset,
+#company {
+  max-width: 720px;
+}
+.yaLogo {
+  background: #f43118;
+  display: inline-grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  color: #fff;
+  border-radius: 50%;
+  font: 600 16px/1 system-ui;
+  flex: none;
+}
+#yaLogin {
+  width: 100%;
+  gap: 10px;
+}
+.loginExtra {
+  margin: 15px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.loginExtra::before,
+.loginExtra::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+[data-theme='dark'] .adminTabs button[aria-current='page'] {
+  background: #315eea;
+  color: #fff;
+}
+[data-theme='dark'] .brandSample .brand {
+  color: #fff;
+}
+@media (max-width: 1080px) {
+  #adminMenu {
+    margin-left: 0;
+    padding: 20px 22px 0;
+  }
+}
+@media (max-width: 780px) {
+  #adminMenu {
+    padding: 18px 14px 0;
+  }
+  .adminTabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .adminTabs button {
+    background: #e8eef8;
+    white-space: normal;
+    text-align: left;
+    justify-content: flex-start;
+    font-size: 12px;
+    padding: 8px;
+    line-height: 1.25;
+  }
+  .adminTabs svg {
+    flex: none;
+  }
+  .adminTabs button[aria-current='page'] {
+    background: #315eea;
+    color: white;
+  }
+  .adminPair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .adminPair .actions button {
+    flex: 1;
+  }
+  .brandSample {
+    padding: 16px;
+  }
+  .adminPair input {
+    min-width: 0;
+  }
+  .top .brand {
+    max-width: 68vw;
+  }
+}

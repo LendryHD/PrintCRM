@@ -48,7 +48,7 @@ const siteInputs = (s = {}) =>
   ) + input('Адрес или координаты', 'address', s.address, 'maxlength="350" placeholder="Город, улица, дом"')
 function chooseProject(current, locked = false, onlyOwn = false) {
   if (!state.projects.length) return ''
-  return `<label>Проект<select name="project_id" ${locked ? 'disabled' : ''}>${projectChoices(current, (p) => canHere('edit', p.id) && (!onlyOwn || p.role === 'owner' || p.id === current))}</select><small>Общий журнал виден всем пользователям PrintCRM.</small></label>`
+  return `<label>Проект<select name="project_id" ${locked ? 'disabled' : ''}>${projectChoices(current, (p) => canHere('edit', p.id) && (!onlyOwn || p.role === 'owner' || p.id === current))}</select><small>Общий журнал виден всем пользователям CRM.</small></label>`
 }
 export function siteForm(s, refresh) {
   const pid = s.id ? s.project_id : projectBy(state.project)?.id
